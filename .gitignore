@@ -4,6 +4,9 @@ resumos.json
 jogador_padrao.json
 pasta_demos.txt
 opcoes.json
+conta.bin*
+metas.json*
+atualizacao/
 guardadas/
 *.dem
 # anotações do projeto, com detalhes pessoais: o repositório é público

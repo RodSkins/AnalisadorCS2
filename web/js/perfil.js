@@ -37,6 +37,18 @@ function meta({ pontos, mudou }) {
     <div class="trilho"><i style="width:${100 * (pontos - base + FAIXA) / FAIXA}%"></i></div><p>Faltam <b>${n(base - pontos)}</b> para os ${n(base)}</p></aside>`;
 }
 
+const ANDAMENTO = { espera: ['', 'aparece na próxima partida'], cedo: ['', 'ainda é cedo para dizer'], cumprida: ['bom', '✓ alvo atingido'], melhor: ['bom', '▲ melhorando'],
+  igual: ['', '= sem mudança'], pior: ['ruim', '▼ piorando'] };
+const FINAL = { cumprida: 'alvo atingido', melhor: 'melhorou', igual: 'não mudou', pior: 'piorou' };
+/** Uma linha: o que está sendo acompanhado e se mudou nas partidas novas (motor/meta.py). */
+function daSemana({ atual: a, anterior: b }) {
+  if (!a) return '';
+  const [classe, texto] = ANDAMENTO[a.estado];
+  return `<div class="cx semana"><span><span class="rot">Meta da semana</span> <b>${esc(a.nome)}</b></span><span>antes <b>${a.antes}</b></span>
+    <span>agora <b class="${classe}">${a.agora ?? '–'}</b>${a.partidas ? ` em ${a.partidas === 1 ? '1 partida' : `${a.partidas} partidas`}` : ''}</span><span>alvo <b>${a.alvo}</b></span><span class="${classe}">${texto}</span>
+    ${b ? `<small>Meta anterior: ${esc(b.nome)}, de ${b.antes} para ${b.agora ?? '–'}${FINAL[b.estado] ? ` (${FINAL[b.estado]})` : ''}</small>` : ''}</div>`;
+}
+
 /** O alto da tela: a sugestão mais urgente e a meta. `s` (rota sugestoes) é null enquanto é calculado; `erro` diz por que não veio. */
 export function agora({ jogador, partidas, premier, pausa }, s, erro = '') {
   if (!jogador || !partidas) return '';
@@ -46,7 +58,7 @@ export function agora({ jogador, partidas, premier, pausa }, s, erro = '') {
     : `<p>${erro ? `Não consegui montar as sugestões: ${esc(erro)}` : s ? semSugestao(s) : 'Juntando suas partidas para sugerir o que treinar...'}</p>`;
   const outras = resto.length ? `<details class="mais"><summary>${resto.length === 1 ? 'Ver a outra sugestão' : `Ver as outras ${resto.length} sugestões`}</summary><div class="sugestoes">${resto.map(o =>
     `<article class="cx sugestao"><h3>${esc(o.titulo)}</h3><p>${esc(o.porque)}</p><ul>${o.fazer.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${botaoDaSugestao(o)}</article>`).join('')}</div></details>` : '';
-  return `${aviso}<div class="agora${premier ? '' : ' so'}"><article class="passo" style="${tela === 'mapas' && mapa ? fundoDoMapa(mapa) : ''}"><span class="rot">O que mais vale corrigir agora</span>${passo}</article>${premier ? meta(premier) : ''}</div>${outras}`;
+  return `${aviso}<div class="agora${premier ? '' : ' so'}"><article class="passo" style="${tela === 'mapas' && mapa ? fundoDoMapa(mapa) : ''}"><span class="rot">O que mais vale corrigir agora</span>${passo}</article>${premier ? meta(premier) : ''}</div>${s?.meta ? daSemana(s.meta) : ''}${outras}`;
 }
 
 /** Tendência do rating, para a caixa de desempenho. */

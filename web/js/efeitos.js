@@ -189,7 +189,7 @@ export function morto(c, x, y, tinta, R, forca) {
 }
 
 /** Jogador: cone de visão, corpo na cor do time, seta para onde olha e anel de vida. */
-export function jogador(c, { x, y, a, tinta, vida, sou, abaixo, atirando, ferido, comC4, arma, nomeArma, nome, seguido, R, E }) {
+export function jogador(c, { x, y, a, tinta, vida, sou, outroAndar, atirando, ferido, comC4, arma, nomeArma, nome, seguido, R, E }) {
   const r = 11 * R, dx = Math.cos(a), dy = Math.sin(a);
   c.save(); c.translate(x, y); c.rotate(a);
   const luz = c.createRadialGradient(0, 0, r, 0, 0, 62 * R);
@@ -210,8 +210,8 @@ export function jogador(c, { x, y, a, tinta, vida, sou, abaixo, atirando, ferido
   if (sou) anel(c, x, y, r + 5 * R, '#fff', 2.5 * R);
   if (seguido) anel(c, x, y, r + 10 * R, '#ff7a45', 3 * R);
   c.fillStyle = tinta; c.beginPath(); c.arc(x, y, r - 1.5 * R, 0, VOLTA); c.fill();
-  c.fillStyle = abaixo ? '#0b0a0eaa' : '#ffffff30';  // no andar de baixo o corpo escurece
-  c.beginPath(); c.arc(x - dx * R, y - dy * R - (abaixo ? 0 : 3 * R), abaixo ? r - 1.5 * R : r * .5, 0, VOLTA); c.fill();
+  c.fillStyle = outroAndar ? '#0b0a0eaa' : '#ffffff30';  // quem está em outro andar escurece
+  c.beginPath(); c.arc(x - dx * R, y - dy * R - (outroAndar ? 0 : 3 * R), outroAndar ? r - 1.5 * R : r * .5, 0, VOLTA); c.fill();
   anel(c, x, y, r + .75 * R, vida > 50 ? '#4ade80' : vida > 20 ? '#facc15' : '#f87171', 3 * R, 0, vida / 100);
   if (ferido) { c.globalAlpha = .55; c.fillStyle = '#ff2d2d'; c.beginPath(); c.arc(x, y, r + 3 * R, 0, VOLTA); c.fill(); c.globalAlpha = 1; }
   if (comC4) {

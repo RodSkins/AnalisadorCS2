@@ -5,7 +5,7 @@ Para mexer no design pelo navegador: `py -3.13 -m motor.servidor` e abra http://
 import gzip, json, re, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
-from motor import RAIZ, dicas, historico, mapas, perfil, raiox, sugestoes
+from motor import RAIZ, atualizacao, conta, dicas, historico, mapas, meta, perfil, raiox, sugestoes
 from motor.tarefas import Tarefas
 
 WEB = RAIZ / "web"
@@ -113,7 +113,7 @@ class Pedido(BaseHTTPRequestHandler):
 
     def ler(self, rota, args):
         if rota == "estado":
-            return self.responder(self.tarefas.estado())
+            return self.responder({**self.tarefas.estado(), "conta": self.server.conta.estado(), "atualizacao": self.server.atualizacao.estado()})
         if rota == "mapas":
             return self.responder(dicas.mapas_e_colegas(self.tarefas.prontas(), self.tarefas.jogador(), perfil.amigos(self.tarefas.jogador())))
         if rota == "preparo":
@@ -144,7 +144,10 @@ class Pedido(BaseHTTPRequestHandler):
         if rota == "sugestoes" and re.fullmatch(r"\d{1,20}", args.get("jogador", "")):
             analises = self.tarefas.analises()
             historico.completar(analises, args["jogador"])  # a tendência usa o histórico, e o Início não passa pela Evolução
-            return self.responder(sugestoes.montar(analises, args["jogador"]))
+            s = sugestoes.montar(analises, args["jogador"])
+            if args["jogador"] == self.tarefas.jogador():
+                s["meta"] = meta.acompanhar(analises, args["jogador"], s["medivel"])
+            return self.responder(s)
         if rota == "round" and args.get("n", "").isdecimal():
             dados = self.analise(args, f"round_{int(args['n'])}.json.gz")
             if dados is not None:
@@ -196,6 +199,23 @@ class Pedido(BaseHTTPRequestHandler):
             t.buscar_na_steam()
         elif rota == "steam_ao_abrir":
             t.mudar_busca_ao_abrir(corpo.get("valor"))
+        elif rota in ("conta_entrar", "conta_criar"):
+            try:
+                aviso = self.server.conta.entrar(str(corpo.get("email", "")), str(corpo.get("senha", "")), criar=rota == "conta_criar")
+            except conta.Falha as erro:
+                raise Recusado(400, str(erro))
+            return self.responder({"aviso": aviso})
+        elif rota == "conta_sair":
+            self.server.conta.sair()
+        elif rota == "conta_sincronizar":
+            self.server.conta.sincronizar()
+        elif rota == "atualizacao_procurar":
+            self.server.atualizacao.procurar()
+        elif rota == "atualizar":
+            try:
+                self.server.atualizacao.atualizar()
+            except atualizacao.Falha as erro:
+                raise Recusado(400, str(erro))
         else:
             raise Recusado(404, "Não encontrado.")
         self.responder({})
@@ -204,12 +224,14 @@ class Pedido(BaseHTTPRequestHandler):
 class Servidor(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, porta=0, procurar=None):
+    def __init__(self, porta=0, procurar=None, fechar_janela=None):
         super().__init__(("127.0.0.1", porta), Pedido)
         self.porta = self.server_address[1]
         self.enderecos = {f"127.0.0.1:{self.porta}", f"localhost:{self.porta}"}
         self.procurar = procurar  # função que abre a janela de escolher arquivo
         self.tarefas = Tarefas()
+        self.conta = conta.Conta(self.tarefas)
+        self.atualizacao = atualizacao.Atualizacao(self.tarefas, fechar_janela)
 
 
 def main(porta=8730):

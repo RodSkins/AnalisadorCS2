@@ -77,18 +77,24 @@ def _vantagem_ct(pastas, sid):
     return statistics.fmean(notas["3"]) - statistics.fmean(notas["2"]) if notas["2"] and notas["3"] else 0
 
 
+def nota_do_lado(partidas, lado):
+    """(rating médio do jogador no lado, rounds jogados nele)."""
+    pares = [(x["rating"][lado], sum(l == lado for l, _ in x["lados"])) for x in partidas if lado in x["rating"]]
+    peso = sum(n for _, n in pares)
+    return (sum(v * n for v, n in pares) / peso if peso else None), peso
+
+
 def _do_jogo(partidas, vantagem_ct):
     """Candidatas que saem do lado, do lugar no mapa e dos duelos de abertura."""
     notas = {}
     for lado in (2, 3):
-        pares = [(x["rating"][lado], sum(l == lado for l, _ in x["lados"])) for x in partidas if lado in x["rating"]]
-        peso = sum(n for _, n in pares)
-        if peso >= 24:
-            notas[lado] = sum(v * n for v, n in pares) / peso
+        nota, rounds = nota_do_lado(partidas, lado)
+        if rounds >= 24:
+            notas[lado] = nota
     if len(notas) == 2:
         sobra = notas[3] - notas[2] - vantagem_ct
         pior, melhor = (2, 3) if sobra > 0 else (3, 2)
-        yield {"peso": abs(sobra) / .3, "titulo": f"Equilibre seu lado {dicas.LADOS[pior]}",
+        yield {"peso": abs(sobra) / .3, "mede": (f"lado:{pior}", notas[pior], notas[pior] + abs(sobra)), "titulo": f"Equilibre seu lado {dicas.LADOS[pior]}",
                "porque": f"Seu rating é {_n(notas[pior], 2)} de {dicas.LADOS[pior]} e {_n(notas[melhor], 2)} de {dicas.LADOS[melhor]}, diferença fora do comum nas suas partidas.",
                "fazer": ["De TR, entre junto com um companheiro e jogue flash ou smoke antes do primeiro contato.",
                          "Reveja no replay 2D os rounds de TR em que você morreu primeiro."] if pior == 2 else
@@ -106,7 +112,7 @@ def _do_jogo(partidas, vantagem_ct):
                          "Veja no mapa de onde vieram as mortes e qual ângulo se repete."], "ir": f"mapas:{pior[0]}"}
     aberturas = [d["matou"] for _, d in duelos if d["abertura"]]
     if len(aberturas) >= 20 and (taxa := 100 * sum(aberturas) / len(aberturas)) < 50:
-        yield {"peso": (50 - taxa) / 10, "titulo": "Escolha melhor o primeiro duelo",
+        yield {"peso": (50 - taxa) / 10, "mede": ("abertura", taxa, 50), "titulo": "Escolha melhor o primeiro duelo",
                "porque": f"Você venceu {sum(aberturas)} dos {len(aberturas)} duelos que abriram o round ({_n(taxa)}%).",
                "fazer": ["Só dispute o primeiro contato com flash de um companheiro ou de um ângulo em que dê para recuar."], "ir": ""}
 
@@ -115,7 +121,7 @@ def _das_compras(minhas):
     compras = [c for m in minhas for c in m["eu"]["compras"]]
     erros = [c["texto"] for c in compras if c["erro"]]
     if len(compras) >= 40 and len(erros) / len(compras) >= .05:
-        yield {"peso": len(erros) / len(compras) / .1, "titulo": "Compre junto com o time",
+        yield {"peso": len(erros) / len(compras) / .1, "mede": ("compras", 100 * len(erros) / len(compras), 0), "titulo": "Compre junto com o time",
                "porque": f"{len(erros)} compras para rever em {len(compras)} rounds. A última: {erros[-1]}.",
                "fazer": ["Olhe o dinheiro do time antes de comprar e siga a decisão da maioria."], "ir": "raiox:2"}
 
@@ -139,7 +145,7 @@ def montar(analises, sid):
     """{lista, fortes, tendencia, partidas, treino, pausa} para a tela Evolução."""
     minhas = raiox._minhas(analises, sid)
     if not minhas:
-        return {"lista": [], "fortes": [], "tendencia": _tendencia(sid), "partidas": 0, "treino": None, "pausa": None}
+        return {"lista": [], "fortes": [], "medivel": None, "tendencia": _tendencia(sid), "partidas": 0, "treino": None, "pausa": None}
     r = raiox.resumo(analises, sid)
     candidatas, fortes = [], []
     for k, peso, meu, deles, quem in _das_medidas(r, minhas, analises, sid):
@@ -153,7 +159,8 @@ def montar(analises, sid):
                 fazer = [MOTIVOS[motivo][1], raiox.TREINOS[k][0][1]]
         if peso <= -MINIMO:
             fortes.append((peso, f"{forte} ({_medida(k, meu)})"))
-        candidatas.append({"peso": peso, "titulo": titulo, "porque": porque, "fazer": fazer, "ir": f"raiox:{aba}", "mira": k in DE_MIRA})
+        candidatas.append({"peso": peso, "titulo": titulo, "porque": porque, "fazer": fazer, "ir": f"raiox:{aba}", "mira": k in DE_MIRA,
+                           "mede": (k, meu, deles)})
     pastas = [a[2] for a in analises]
     candidatas += [*_do_jogo(dicas._partidas(pastas, sid), _vantagem_ct(pastas, sid)), *_das_compras(minhas)]
     lista = []
@@ -162,6 +169,10 @@ def montar(analises, sid):
         if c["peso"] >= MINIMO and not (c.get("mira") and sum(x.get("mira", False) for x in lista) == 2):
             lista.append(c)
     ultimo = (perfil.treino(sid)["total"] or {}).get("ultima")
+    # para a meta da semana (motor/meta.py): a primeira que dá para medir de novo com poucas partidas. A folga é a menor diferença que conta
+    medivel = next((c for c in lista if "mede" in c), None)
     return {"lista": [{**{k: c[k] for k in ("titulo", "porque", "fazer", "ir")}, "forte": c["peso"] >= 1} for c in lista[:QUANTAS]],
+            "medivel": medivel and {"chave": medivel["mede"][0], "antes": medivel["mede"][1], "alvo": medivel["mede"][2],
+                                    "folga": MINIMO * abs(medivel["mede"][2] - medivel["mede"][1]) / medivel["peso"]},
             "fortes": [t for _, t in sorted(fortes)[:3]], "tendencia": _tendencia(sid), "partidas": len(minhas),
             "treino": None if ultimo is None else max(0, int((time.time() - ultimo) // 86400)), "pausa": r["cansaco"]["alerta"]}

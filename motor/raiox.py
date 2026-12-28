@@ -261,8 +261,8 @@ def _minhas(analises, sid):
     sessao, derrotas = 0, 0
     for i, m in enumerate(lista):
         intervalo = m["data"] - lista[i - 1]["data"] if i else SESSAO + 1
-        # baixadas juntas pelo CS2, as demos ficam com a hora do download: uma não cabe dentro da outra
-        nova = intervalo > SESSAO or intervalo < lista[i - 1]["minutos"] * 40
+        # a data é a do fim da partida; se esta não cabe no intervalo, é a hora do download de demos baixadas juntas
+        nova = intervalo > SESSAO or intervalo < m["minutos"] * 40
         sessao += nova
         derrotas = 0 if nova else derrotas
         m.update(sessao=sessao, ordem=1 if nova else lista[i - 1]["ordem"] + 1, derrotas_antes=derrotas)

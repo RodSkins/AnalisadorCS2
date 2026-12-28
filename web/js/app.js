@@ -94,12 +94,41 @@ function lateral() {
     <span class="selo">${RESULTADO[x.classe] || ''}</span><span class="entre"><b>${esc(x.titulo)}</b><strong>${x.placar}</strong></span>
     <small class="entre"><span>${x.data}</span><span>${x.extra}</span></small></button>`).join('') || vazia);
   demosNoDisco();
+  contaEVersao();
   el('escolha-jogador').hidden = !ctx;
   if (ctx) {
     const sou = ctx.eu.sid === estado.jogador_padrao;
     el('padrao').hidden = sou; el('padrao-aviso').hidden = !sou;
     el('padrao-aviso').textContent = 'Este é o seu jogador padrão.';
   }
+}
+
+// ---- conta e atualização
+
+function contaEVersao() {
+  const { conta: c, atualizacao: a } = estado;
+  el('conta-menu').textContent = c.email || 'Entrar';
+  el('conta-menu').parentElement.hidden = !c.configurada;  // sem o Supabase configurado, o botão não levaria a nada
+  el('conta-menu').parentElement.title = c.email ? `Conta: ${c.email}` : 'Entrar';
+  el('conta-falta').hidden = c.configurada;
+  el('conta-entrar').hidden = !c.configurada || !!c.email;
+  el('conta-dentro').hidden = !c.email;
+  el('conta-quem').textContent = c.email || '';
+  el('conta-copia').className = `nota ${c.erro ? 'erro' : ''}`;
+  el('conta-copia').textContent = c.texto || (c.quando ? `Tudo salvo na nuvem. Última cópia: ${dataHora(c.quando)}.` : '');
+  el('conta-sincronizar').disabled = c.ocupada;
+  // sessão que caiu sozinha: o motivo aparece junto do formulário
+  if (!c.email && c.erro && !el('conta-aviso').textContent) el('conta-aviso').textContent = c.texto;
+
+  const fazendo = { procurando: 'Procurando...', baixando: 'Baixando a versão nova...', instalando: 'Instalando. O aplicativo vai fechar e abrir de novo.' }[a.situacao];
+  el('versao').textContent = `Versão ${a.versao}${a.nova ? ` · há uma mais nova: ${a.nova}` : ''}`;
+  el('versao-aviso').className = `aviso-steam ${a.erro ? 'erro' : ''}`;
+  el('versao-aviso').innerHTML = esc(fazendo || a.texto) + (a.progresso === null ? '' :
+    ` ${Math.round(100 * a.progresso)}%<div class="trilho"><i style="width:${100 * a.progresso}%"></i></div>`);
+  el('versao-procurar').disabled = el('versao-atualizar').disabled = el('atualizar').disabled = !!a.situacao;
+  el('versao-atualizar').hidden = el('atualizar').hidden = !a.nova;
+  el('versao-atualizar').textContent = el('atualizar').lastElementChild.textContent = `Atualizar para ${a.nova}`;
+  el('atualizar').title = `Atualizar para ${a.nova}`;
 }
 
 // ---- demos no disco (Configurações)
@@ -136,6 +165,7 @@ function irTela(nova) {
   el('topo').innerHTML = el('abas').innerHTML = el('painel').innerHTML = '';
   el('inicio').hidden = nova !== 'inicio';
   el('config').hidden = nova !== 'config';
+  el('conta').hidden = nova !== 'conta';
   el('principal').scrollTop = 0;
   if (nova === 'inicio') perfilDe = '';
   lateral();
@@ -161,7 +191,7 @@ async function atualizar() {
     } else if (!ctx && atual.situacao === 'pronta') abrir(escolhida);
     else if (!ctx && atual.situacao === 'erro') esperar(`Não consegui analisar a demo: ${atual.erro}`);
   } catch (erro) { console.error(erro); }
-  const ocupado = estado && (estado.steam.ativa || estado.treino.lendo || estado.partidas.some(m => m.situacao === 'lendo' || m.situacao === 'fila'));
+  const ocupado = estado && (estado.steam.ativa || estado.conta.ocupada || estado.atualizacao.situacao || estado.treino.lendo || estado.partidas.some(m => m.situacao === 'lendo' || m.situacao === 'fila'));
   clearTimeout(relogioEstado);
   relogioEstado = setTimeout(atualizar, ocupado ? 800 : 5000);
 }
@@ -396,6 +426,27 @@ el('demos').onclick = async ev => {
   try { await mandar('apagar', { id: b.dataset.apagar }); } catch (erro) { el('demos-aviso').textContent = erro.message; }
   await atualizar();
   demosNoDisco();
+};
+acao('conta-sincronizar', 'click', () => mandar('conta_sincronizar'), 'conta-copia');
+acao('conta-sair', 'click', async () => { el('conta-aviso').textContent = ''; await mandar('conta_sair'); }, 'conta-copia');
+acao('versao-procurar', 'click', () => mandar('atualizacao_procurar'), 'versao-aviso');
+for (const id of ['atualizar', 'versao-atualizar']) el(id).onclick = async () => {
+  irTela('config');
+  try { await mandar('atualizar'); await atualizar(); } catch (erro) { el('versao-aviso').className = 'aviso-steam erro'; el('versao-aviso').textContent = erro.message; }
+  el('versao-aviso').scrollIntoView?.({ block: 'center' });
+};
+el('conta-entrar').onsubmit = async ev => {
+  ev.preventDefault();
+  const aviso = el('conta-aviso'), botoes = ev.target.querySelectorAll('button'), travar = sim => botoes.forEach(b => { b.disabled = sim; });
+  const rota = ev.submitter?.value || 'conta_entrar', senha = el('conta-senha').value;
+  aviso.className = 'nota'; aviso.textContent = 'Um momento...';
+  travar(true);
+  try {
+    aviso.textContent = (await mandar(rota, { email: el('conta-email').value, senha })).aviso || '';
+    el('conta-senha').value = '';
+    await atualizar();
+  } catch (erro) { aviso.className = 'nota erro'; aviso.textContent = erro.message; }
+  travar(false);
 };
 acao('procurar', 'click', async () => {
   const { id } = await mandar('procurar');

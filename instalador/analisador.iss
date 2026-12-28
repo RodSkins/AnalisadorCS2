@@ -1,6 +1,8 @@
 ; Receita do Inno Setup: transforma a pasta do PyInstaller em um instalador. Quem chama é montar.bat.
 #define Nome "Analisador CS2"
-#define Versao "1.0.0"
+#ifndef Versao
+  #error Use montar.bat, que passa a versao de motor/__init__.py
+#endif
 
 [Setup]
 ; não mudar o AppId: é por ele que uma versão nova atualiza a anterior
@@ -17,7 +19,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir=.
-OutputBaseFilename=Instalar {#Nome} {#Versao}
+; sem espacos: o GitHub troca o nome do arquivo na release. O botao Atualizar procura "Instalar*.exe"
+OutputBaseFilename=Instalar-Analisador-CS2-{#Versao}
 SetupIconFile=icone.ico
 UninstallDisplayIcon={app}\{#Nome}.exe
 WizardStyle=modern
@@ -47,10 +50,34 @@ Name: "{autodesktop}\{#Nome}"; Filename: "{app}\{#Nome}.exe"; Tasks: atalho
 [Run]
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Instalando o WebView2, da Microsoft (precisa de internet)..."; Check: FaltaWebView2
 Filename: "{app}\{#Nome}.exe"; Description: "{cm:LaunchProgram,{#Nome}}"; Flags: nowait postinstall skipifsilent
+; pelo botao Atualizar nao ha tela final: o aplicativo abre de novo sozinho
+Filename: "{app}\{#Nome}.exe"; Flags: nowait skipifnotsilent; Check: PeloBotaoAtualizar
 
 [Code]
 const
   WebView2 = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+
+function OpenProcess(Acesso: DWORD; Herda: BOOL; Processo: DWORD): THandle; external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Alca: THandle; Milissegundos: DWORD): DWORD; external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Alca: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
+
+function PeloBotaoAtualizar: Boolean;
+begin
+  Result := StrToIntDef(ExpandConstant('{param:ESPERAR|0}'), 0) > 0;
+end;
+
+// o aplicativo passa o proprio numero de processo: so da para trocar os arquivos depois que ele fechar
+function InitializeSetup: Boolean;
+var
+  Alca: THandle;
+begin
+  Result := True;
+  if not PeloBotaoAtualizar then exit;
+  Alca := OpenProcess($00100000, False, StrToIntDef(ExpandConstant('{param:ESPERAR|0}'), 0));
+  if Alca = 0 then exit;
+  WaitForSingleObject(Alca, 60000);
+  CloseHandle(Alca);
+end;
 
 function Achou(Raiz: Integer; Chave: String): Boolean;
 var

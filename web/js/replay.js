@@ -12,7 +12,7 @@ const FIM = { t_killed: 'Terroristas eliminados', ct_killed: 'Contraterroristas 
 const TEMPO_C4 = 40;
 const ZOOM_SEGUINDO = 2.5;
 const ESPERA = 1200;  // ms parado no fim do round antes de passar ao próximo
-const preferencias = { nomes: .7, trajetos: true, velocidade: '1', seguindo: null };  // valem enquanto o app está aberto
+const preferencias = { nomes: .7, trajetos: true, velocidade: '1', seguindo: null, andar: 'auto' };  // valem enquanto o app está aberto
 
 // parte da imagem que tem mapa de verdade: [x, y, largura, altura]
 function areaUtil(img) {
@@ -30,7 +30,8 @@ function areaUtil(img) {
 
 /** Monta o replay em `raiz` e devolve a função que o encerra. `proximo` é chamada quando o round termina de tocar. */
 export async function montarReplay(raiz, { p, eu, round, dados, comecar = 0, proximo = null }) {
-  const mapa = await imagemDoMapa(p.mapa);
+  // mapa de dois andares: sem a imagem do de baixo, o replay segue só com o de cima
+  const [mapa, mapaBaixo] = await Promise.all([imagemDoMapa(p.mapa), p.radar.corte === null ? null : imagemDoMapa(`${p.mapa}_lower`).catch(() => null)]);
   const { quadros, inventarios, passo } = dados, duracao = (quadros.length - 1) * passo;
   const [X, Y] = projetar(p.radar), { escala, corte } = p.radar;
   const jogador = Object.fromEntries(p.jogadores.map(x => [x.sid, x]));
@@ -60,10 +61,12 @@ export async function montarReplay(raiz, { p, eu, round, dados, comecar = 0, pro
       plantada ? marca(plantada[0], cor('ruim'), 'larga', 'C4 plantada') : ''}${marca(decidido, '#fff', 'larga', 'Fim do round')}</div>
     <input data-e="tempo" type="range" min="0" max="${duracao}" step="0.05" aria-label="Tempo do round"></div>
     <label><input data-e="trajetos" type="checkbox"> Trajetos</label>
+    ${mapaBaixo ? '<label title="Automático: o andar de quem você segue ou, sem seguir ninguém, o seu">Andar <select data-e="andar"><option value="auto">automático</option><option value="cima">de cima</option><option value="baixo">de baixo</option></select></label>' : ''}
     <label>Nomes <input data-e="nomes" class="nomes" type="range" min="0.4" max="1.3" step="0.05"></label></div>`;
   const e = Object.fromEntries([...raiz.querySelectorAll('[data-e]')].map(x => [x.dataset.e, x]));
   const tela = raiz.querySelector('canvas'), c = tela.getContext('2d'), rel = raiz.querySelector('output');
   e.nomes.value = preferencias.nomes; e.trajetos.checked = preferencias.trajetos; e.vel.value = preferencias.velocidade;
+  if (mapaBaixo) e.andar.value = preferencias.andar;
 
   const area = areaUtil(mapa);
   let T = Math.min(comecar, duracao), tocando = false, ultimo = 0, pedido = 0, vivo = true, espera = 0;
@@ -87,9 +90,17 @@ export async function montarReplay(raiz, { p, eu, round, dados, comecar = 0, pro
   }
   const momento = () => { const i = Math.min(Math.floor(T / passo + 1e-6), quadros.length - 1); return [i, T / passo - i]; };
   function acompanhar(i, f) {
-    const j = porSid[i].get(seguindo), m = !j && mortes.findLast(m => m.em === seguindo && m.seg <= T + passo && m.pem[0] !== null);
+    const j = porSid[i].get(seguindo), m = !j && caiu(seguindo);
     if (j) [cx, cy] = posicao(j, i, f);
     else if (m) { cx = X(m.pem[0]); cy = Y(m.pem[1]); }
+  }
+  const caiu = sid => mortes.findLast(m => m.em === sid && m.seg <= T + passo && m.pem[0] !== null);
+  /** O andar mostrado é o de baixo? */
+  function embaixo(i) {
+    if (!mapaBaixo) return false;
+    if (preferencias.andar !== 'auto') return preferencias.andar === 'baixo';
+    const sid = seguindo || eu.sid, z = porSid[i].get(sid)?.[PZ] ?? caiu(sid)?.pem[2];
+    return z !== undefined && z !== null && z < corte;
   }
   /** Jogador vivo embaixo do ponteiro, ou null. */
   function jogadorEm(ev) {
@@ -145,18 +156,18 @@ export async function montarReplay(raiz, { p, eu, round, dados, comecar = 0, pro
     fx.c4(c, { x, y, E, t: T - plantada[0], tempo: TEMPO_C4, desarme: d ? (T - d[0]) / d[2] : null,
       desarmada: bomba.desarmada !== null && T >= bomba.desarmada });
   }
-  function desenharMortos(R) {
+  function desenharMortos(R, baixo) {
     for (const m of mortes) {
-      if (m.seg > T || m.pem[0] === null) continue;
+      if (m.seg > T || m.pem[0] === null || (mapaBaixo && m.pem[2] < corte !== baixo)) continue;
       fx.morto(c, X(m.pem[0]), Y(m.pem[1]), corDe(primeiro[m.em]?.[LADO]), R, Math.max(.35, 1 - (T - m.seg) / 6));
     }
   }
-  function desenharJogadores(i, f, E, R) {
+  function desenharJogadores(i, f, E, R, baixo) {
     for (const j of quadros[i]) {
       const sid = j[SID], n = porSid[i + 1]?.get(sid) || j, chave = doInventario(j[ARMA]);
       const [x, y] = posicao(j, i, f), giro = ((n[YAW] - j[YAW] + 540) % 360 - 180) * f;
       fx.jogador(c, { x, y, a: -(j[YAW] + giro) * Math.PI / 180,
-        tinta: cores[j[LADO]], vida: j[VIDA], sou: sid === eu.sid, abaixo: corte !== null && j[PZ] < corte,
+        tinta: cores[j[LADO]], vida: j[VIDA], sou: sid === eu.sid, outroAndar: corte !== null && j[PZ] < corte !== baixo,
         atirando: tirosDe[sid]?.some(t => T >= t && T - t < .12), ferido: porSid[i - 1]?.get(sid)?.[VIDA] > j[VIDA],
         comC4: inventarios[j[INV]].includes('C4 Explosive'), arma: chave, nomeArma: j[ARMA], nome: nome(sid), seguido: sid === seguindo, R, E });
     }
@@ -168,14 +179,14 @@ export async function montarReplay(raiz, { p, eu, round, dados, comecar = 0, pro
     const total = comC4 ? TEMPO_C4 : tempoRound, resta = Math.max(0, comC4 ? TEMPO_C4 - (t - plantada[0]) : tempoRound - t);
     return { comC4, resta, parte: resta / total, texto: relogio(Math.ceil(resta)) };
   }
-  function placa() {
+  function placa(baixo) {
     const { comC4, resta, parte, texto } = tempoDoJogo(), acabou = T >= decidido, d = !acabou && trecho(bomba.desarmes, T);
     const estado = acabou ? `<b style="color:var(--${vencedor === 3 ? 'ct' : 'tr'})">${{ 2: 'TR venceu', 3: 'CT venceu' }[vencedor] || 'Fim do round'}</b>${FIM[dados.motivo] ? ` · ${FIM[dados.motivo]}` : ''}`
       : d ? `<b style="color:var(--ct)">Desarmando ${Math.max(0, d[2] - T + d[0]).toFixed(1).replace('.', ',')}s</b>${d[2] === 5 ? ' · com kit' : ''}`
         : comC4 ? `C4 plantada${plantada[3] ? ` no bomb ${esc(plantada[3])}` : ''}` : `Round ${round + 1}`;
     const urgente = !acabou && resta <= 10;
     por('placa', `<div class="hora ${comC4 ? 'c4' : ''} ${urgente ? 'urgente' : ''}">${comC4 ? imagem('c4', 'C4') : ''}${texto}</div>
-      <div class="trilho"><i style="width:${(100 * parte).toFixed(1)}%"></i></div><div class="estado">${estado}</div>`);
+      <div class="trilho"><i style="width:${(100 * parte).toFixed(1)}%"></i></div><div class="estado">${estado}${mapaBaixo ? ` · andar de ${baixo ? 'baixo' : 'cima'}` : ''}</div>`);
     rel.textContent = texto; rel.classList.toggle('c4', !!comC4);
   }
 
@@ -207,14 +218,15 @@ export async function montarReplay(raiz, { p, eu, round, dados, comecar = 0, pro
     const [i, f] = momento(), E = e.nomes.value / Math.sqrt(zoom);
     if (seguindo) acompanhar(i, f);
     enquadrar();
-    c.drawImage(mapa, 0, 0, TAMANHO, TAMANHO);
+    const baixo = embaixo(i);
+    c.drawImage(baixo ? mapaBaixo : mapa, 0, 0, TAMANHO, TAMANHO);
     const R = Math.max(E, .7);
-    desenharMortos(R);
+    desenharMortos(R, baixo);
     desenharEfeitos(E);
     if (e.trajetos.checked) desenharVoos(E);
     desenharBomba(E);
-    desenharJogadores(i, f, E, R);
-    laterais(i); placa();
+    desenharJogadores(i, f, E, R, baixo);
+    laterais(i); placa(baixo);
     e.seguindo.hidden = !seguindo;
     if (seguindo) por('seguindo', `👁 Seguindo ${esc(nome(seguindo))} ✕`);
     e.tempo.value = T;
@@ -244,6 +256,7 @@ export async function montarReplay(raiz, { p, eu, round, dados, comecar = 0, pro
   e.tempo.oninput = () => { clearTimeout(espera); T = +e.tempo.value; agendar(); };
   e.vel.onchange = () => { preferencias.velocidade = e.vel.value; };
   e.trajetos.onchange = () => { preferencias.trajetos = e.trajetos.checked; agendar(); };
+  if (mapaBaixo) e.andar.onchange = () => { preferencias.andar = e.andar.value; agendar(); };
   e.nomes.oninput = () => { preferencias.nomes = +e.nomes.value; agendar(); };
   tela.onwheel = ev => {
     ev.preventDefault();

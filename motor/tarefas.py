@@ -84,7 +84,7 @@ class Tarefas:
             except OSError:
                 pass  # apagada entre a listagem e a consulta
         achadas = list(dict(achadas).items())
-        return sorted(achadas, key=lambda x: (x[0] != self.avulsa, -x[1].st_mtime))
+        return sorted(achadas, key=lambda x: (x[0] != self.avulsa, -historico.jogada_em(x[0].name, x[1].st_mtime)))
 
     def treinos(self):
         """Gravações de treino na pasta das demos e, como o tv_record grava em csgo/, também na de cima."""
@@ -130,7 +130,7 @@ class Tarefas:
             partidas = []
             for d, info in self.demos():
                 chave = self._chave(d, info)
-                partidas.append({"id": str(d), "nome": d.stem, "data": info.st_mtime, "situacao": self.situacao(d, info),
+                partidas.append({"id": str(d), "nome": d.stem, "data": historico.jogada_em(d.name, info.st_mtime), "situacao": self.situacao(d, info),
                                  "resumo": self.resumos.get(chave), "erro": self.erros.get(chave), "tamanho": info.st_size, "guardada": False})
             partidas += [{"id": g["id"], "nome": Path(g["nome"]).stem, "data": g["data"], "situacao": "pronta", "resumo": g["resumo"],
                           "erro": None, "tamanho": 0, "guardada": True} for g in self.guardadas()]
@@ -150,7 +150,7 @@ class Tarefas:
 
     def analises(self):
         """[(id da partida, data, pasta da análise)] das prontas, da mais nova para a mais antiga."""
-        lista = [(str(d), i.st_mtime, self.cache_de(d, i)) for d, i in self.demos()]
+        lista = [(str(d), historico.jogada_em(d.name, i.st_mtime), self.cache_de(d, i)) for d, i in self.demos()]
         lista += [(g["id"], g["data"], g["pasta"]) for g in self.guardadas()]
         return [x for x in sorted(lista, key=lambda x: -x[1]) if (x[2] / "partida.json.gz").exists()]
 
@@ -166,14 +166,14 @@ class Tarefas:
         for arq in GUARDADAS.glob("*/guardada.json"):
             g = _ler_json(arq, None)
             if g and g["nome"] not in na_pasta:
-                lista.append({**g, "id": f"guardada/{g['nome']}", "pasta": arq.parent})
+                lista.append({**g, "data": historico.jogada_em(g["nome"], g["data"]), "id": f"guardada/{g['nome']}", "pasta": arq.parent})
         return lista
 
     def partida(self, ident):
         """(nome do arquivo, data, pasta da análise) de uma partida da lista, ou None."""
         achada = self.achar(ident)
         if achada:
-            return achada[0].name, achada[1].st_mtime, self.cache_de(*achada)
+            return achada[0].name, historico.jogada_em(achada[0].name, achada[1].st_mtime), self.cache_de(*achada)
         return next(((g["nome"], g["data"], g["pasta"]) for g in self.guardadas() if g["id"] == ident), None)
 
     def apagar(self, ident):
@@ -227,7 +227,7 @@ class Tarefas:
         dias = self.opcoes.get("apagar_dias", 0)
         if not dias:
             return
-        for demo, info in self.demos():
+        for demo, info in self.demos():  # pela data do arquivo: partida antiga baixada hoje não some hoje
             if (time.time() - info.st_mtime > dias * 86400 and demo.name.startswith("match730_") and demo != self.avulsa
                     and (self.cache_de(demo, info) / "partida.json.gz").exists()):
                 try:
