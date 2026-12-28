@@ -1,0 +1,365 @@
+"""Estado do aplicativo: lista de partidas, fila de análise e busca na Steam."""
+import gzip, json, os, re, shutil, subprocess, sys, threading, time, zlib
+from pathlib import Path
+from motor import DADOS, INSTALADO, RAIZ, historico, perfil, steam
+
+PASTA_PADRAO = r"C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\replays"
+ARQ_PASTA = DADOS / "pasta_demos.txt"
+ARQ_JOGADOR = DADOS / "jogador_padrao.json"
+ARQ_RESUMOS = DADOS / "resumos.json"
+ARQ_OPCOES = DADOS / "opcoes.json"
+CACHE = DADOS / "cache"
+GUARDADAS = DADOS / "guardadas"  # análises de demos já apagadas; não podem ser refeitas, então nunca são limpas
+PRAZOS = (0, 30, 60, 90, 180)  # dias até apagar uma demo sozinho; 0 = nunca
+AUTOMATICAS = 8  # quantas partidas recentes são lidas sem pedir
+# gravações de treino: pelo nome dado na tela Treino ou pelo nome do mapa, que o tv_autorecord usa
+TREINO = re.compile(r"treino|aimhub|aim_?botz", re.I)
+# muda quando o código de análise muda, para não reaproveitar cálculo antigo
+VERSAO = format(zlib.crc32(b"".join((RAIZ / "motor" / f"{n}.py").read_bytes() for n in
+                                    ("analise", "avancado", "demo", "mapas", "mecanica", "placar", "replay"))), "08x")
+
+
+def _ler_json(arq, padrao):
+    try:
+        return json.loads(arq.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return padrao
+
+
+def _gravar(arq, texto):
+    parte = arq.with_name(arq.name + ".parte")
+    parte.write_text(texto, encoding="utf-8")
+    os.replace(parte, arq)
+
+
+class Tarefas:
+    def __init__(self):
+        self.trava = threading.RLock()
+        self.acordar = threading.Condition(self.trava)
+        if not ARQ_JOGADOR.exists() and (conta := perfil.conta()):  # primeiro uso: o dono da Steam deste computador
+            self.definir_jogador(conta)
+        self.pasta = self._pasta_salva()
+        self.avulsa = None  # demo escolhida fora da pasta
+        self.resumos = _ler_json(ARQ_RESUMOS, {})
+        self.opcoes = _ler_json(ARQ_OPCOES, {"buscar_ao_abrir": False})
+        self.fila, self.lendo, self.erros = [], None, {}
+        self.pedidas, self.esperando_jogo = set(), False
+        self.processo, self.fechando = None, False
+        self.treinos_lidos = 0
+        self.steam = {"ativa": False, "texto": "", "erro": False, "progresso": None}
+        for velha in CACHE.glob("*"):  # análises feitas por versões anteriores do código
+            if velha.name != VERSAO:
+                shutil.rmtree(velha, ignore_errors=True)
+        threading.Thread(target=self._trabalhar, daemon=True).start()
+        self.apagar_antigas()
+        self.enfileirar(self.demos()[:AUTOMATICAS])
+        if self.opcoes.get("buscar_ao_abrir"):
+            self.buscar_na_steam()
+
+    # ---- partidas
+
+    @staticmethod
+    def _pasta_salva():
+        try:
+            salva = ARQ_PASTA.read_text(encoding="utf-8").strip()
+        except OSError:
+            salva = ""
+        if salva:
+            return salva
+        achada = perfil.pasta_das_demos()
+        if not achada:
+            return PASTA_PADRAO
+        try:
+            achada.mkdir(exist_ok=True)  # o CS2 só cria a pasta quando a primeira demo é baixada
+        except OSError:
+            pass
+        return str(achada)
+
+    def demos(self):
+        """[(caminho, stat)] da mais nova para a mais antiga; a escolhida à mão vem primeiro."""
+        achadas = []
+        for d in ([self.avulsa] if self.avulsa else []) + [d for d in Path(self.pasta).glob("*.dem") if not TREINO.search(d.name)]:
+            try:
+                achadas.append((d, d.stat()))
+            except OSError:
+                pass  # apagada entre a listagem e a consulta
+        achadas = list(dict(achadas).items())
+        return sorted(achadas, key=lambda x: (x[0] != self.avulsa, -x[1].st_mtime))
+
+    def treinos(self):
+        """Gravações de treino na pasta das demos e, como o tv_record grava em csgo/, também na de cima."""
+        pasta = Path(self.pasta)
+        achadas = []
+        for onde in [pasta, *([pasta.parent] if pasta.name.lower() == "replays" else [])]:
+            for d in onde.glob("*.dem"):
+                try:
+                    # mexida há menos de 30 s: pode ainda estar gravando
+                    if TREINO.search(d.name) and time.time() - d.stat().st_mtime > 30:
+                        achadas.append((d, d.stat()))
+                except OSError:
+                    pass
+        return achadas
+
+    def achar(self, caminho):
+        """Só abre o que está na lista: o pedido vem da página."""
+        return next((x for x in self.demos() if str(x[0]) == caminho), None)
+
+    @staticmethod
+    def cache_de(demo, info):
+        ident = zlib.crc32(f"{demo}|{info.st_mtime_ns}|{info.st_size}".encode())
+        return CACHE / VERSAO / f"{demo.stem}-{ident:08x}"
+
+    @staticmethod
+    def _chave(demo, info):
+        return f"{demo}|{info.st_mtime}|{info.st_size}|2"
+
+    def situacao(self, demo, info):
+        if any((self.cache_de(demo, info) / n).exists() for n in ("partida.json.gz", "treino_2.json.gz")):
+            return "pronta"
+        chave = self._chave(demo, info)
+        return ("lendo" if self.lendo == chave else "fila" if any(self._chave(*x) == chave for x in self.fila)
+                else "erro" if chave in self.erros else "nova")
+
+    def estado(self):
+        jogador = self.jogador()
+        if jogador:
+            perfil.anotar_treino(jogador)
+            self.enfileirar(self.treinos())
+        with self.trava:
+            treinos = {self._chave(*x): x[0].name for x in self.treinos()}
+            partidas = []
+            for d, info in self.demos():
+                chave = self._chave(d, info)
+                partidas.append({"id": str(d), "nome": d.stem, "data": info.st_mtime, "situacao": self.situacao(d, info),
+                                 "resumo": self.resumos.get(chave), "erro": self.erros.get(chave), "tamanho": info.st_size, "guardada": False})
+            partidas += [{"id": g["id"], "nome": Path(g["nome"]).stem, "data": g["data"], "situacao": "pronta", "resumo": g["resumo"],
+                          "erro": None, "tamanho": 0, "guardada": True} for g in self.guardadas()]
+            partidas.sort(key=lambda m: (m["id"] != str(self.avulsa), -m["data"]))
+            return {"pasta": self.pasta, "pasta_ok": Path(self.pasta).is_dir(), "partidas": partidas,
+                    "jogador_padrao": self.jogador(), "steam": dict(self.steam),
+                    "treino": {"lendo": sum(self._chave(*x) in treinos for x in self.fila) + (self.lendo in treinos),
+                               "feitos": self.treinos_lidos,
+                               "erros": [[n, self.erros[k]] for k, n in treinos.items() if k in self.erros],
+                               "arquivos": [{"id": str(d), "nome": d.stem, "data": i.st_mtime, "tamanho": i.st_size} for d, i in self.treinos()]},
+                    "esperando_jogo": self.esperando_jogo, "apagar_dias": self.opcoes.get("apagar_dias", 0),
+                    "buscar_ao_abrir": bool(self.opcoes.get("buscar_ao_abrir"))}
+
+    @staticmethod
+    def jogador():
+        return _ler_json(ARQ_JOGADOR, {}).get("id")
+
+    def analises(self):
+        """[(id da partida, data, pasta da análise)] das prontas, da mais nova para a mais antiga."""
+        lista = [(str(d), i.st_mtime, self.cache_de(d, i)) for d, i in self.demos()]
+        lista += [(g["id"], g["data"], g["pasta"]) for g in self.guardadas()]
+        return [x for x in sorted(lista, key=lambda x: -x[1]) if (x[2] / "partida.json.gz").exists()]
+
+    def prontas(self):
+        return [pasta for _, _, pasta in self.analises()]
+
+    # ---- espaço em disco: a demo pode ser apagada e a análise dela continua
+
+    def guardadas(self):
+        """Partidas cuja demo foi apagada. Se o arquivo voltar para a pasta, vale o arquivo."""
+        na_pasta = {d.name for d, _ in self.demos()}
+        lista = []
+        for arq in GUARDADAS.glob("*/guardada.json"):
+            g = _ler_json(arq, None)
+            if g and g["nome"] not in na_pasta:
+                lista.append({**g, "id": f"guardada/{g['nome']}", "pasta": arq.parent})
+        return lista
+
+    def partida(self, ident):
+        """(nome do arquivo, data, pasta da análise) de uma partida da lista, ou None."""
+        achada = self.achar(ident)
+        if achada:
+            return achada[0].name, achada[1].st_mtime, self.cache_de(*achada)
+        return next(((g["nome"], g["data"], g["pasta"]) for g in self.guardadas() if g["id"] == ident), None)
+
+    def apagar(self, ident):
+        """Apaga a demo e guarda a análise; de uma partida já guardada, apaga a análise."""
+        with self.trava:
+            guardada = next((g for g in self.guardadas() if g["id"] == ident), None)
+            if guardada:
+                shutil.rmtree(guardada["pasta"])
+                return self._dispensar(guardada["nome"])
+            treino = next((x for x in self.treinos() if str(x[0]) == ident), None)  # os números ficam no historico.db
+            achada = treino or self.achar(ident)
+            if not achada:
+                raise OSError("Esta demo não está mais na pasta.")
+            demo, info = achada
+            chave, cache = self._chave(demo, info), self.cache_de(demo, info)
+            if self.lendo == chave:
+                raise OSError("Esta demo está sendo lida agora. Espere terminar.")
+            if not treino and (cache / "partida.json.gz").exists():
+                destino = GUARDADAS / demo.stem
+                parte = GUARDADAS / f"{demo.stem}.parte"
+                shutil.rmtree(parte, ignore_errors=True)
+                shutil.copytree(cache, parte)
+                resumo = self.resumos.get(chave) or historico.resumir(json.loads(gzip.decompress((cache / "partida.json.gz").read_bytes())))
+                _gravar(parte / "guardada.json", json.dumps({"nome": demo.name, "data": info.st_mtime, "resumo": resumo}))
+                shutil.rmtree(destino, ignore_errors=True)
+                os.rename(parte, destino)
+            demo.unlink()
+            demo.with_name(demo.name + ".info").unlink(missing_ok=True)  # criado pelo CS2 junto com a demo
+            shutil.rmtree(cache, ignore_errors=True)
+            self.fila = [x for x in self.fila if x[0] != demo]
+            if self.avulsa == demo:
+                self.avulsa = None
+            if not treino:
+                self._dispensar(demo.name)
+
+    def _dispensar(self, nome):
+        """Lembra o que foi apagado, para a busca na Steam não baixar de novo."""
+        self.opcoes["apagadas"] = sorted({*self.opcoes.get("apagadas", []), nome})
+        _gravar(ARQ_OPCOES, json.dumps(self.opcoes))
+
+    def mudar_prazo(self, dias):
+        if dias not in PRAZOS:
+            raise ValueError("prazo desconhecido")
+        with self.trava:
+            self.opcoes["apagar_dias"] = dias
+            _gravar(ARQ_OPCOES, json.dumps(self.opcoes))
+        self.apagar_antigas()
+
+    def apagar_antigas(self):
+        """Só partidas baixadas da Valve e já analisadas: nada que não dê para ver depois."""
+        dias = self.opcoes.get("apagar_dias", 0)
+        if not dias:
+            return
+        for demo, info in self.demos():
+            if (time.time() - info.st_mtime > dias * 86400 and demo.name.startswith("match730_") and demo != self.avulsa
+                    and (self.cache_de(demo, info) / "partida.json.gz").exists()):
+                try:
+                    self.apagar(str(demo))
+                except OSError:
+                    pass  # aberta no CS2: fica para a próxima vez
+
+    def mudar_pasta(self, texto):
+        texto = texto.strip().strip('"')
+        if not texto or not Path(texto).is_dir():
+            return False
+        with self.trava:
+            self.pasta = texto
+            _gravar(ARQ_PASTA, texto)
+            self.fila.clear()
+        self.enfileirar(self.demos()[:AUTOMATICAS])
+        return True
+
+    def escolher(self, caminho):
+        self.avulsa = Path(caminho)
+        self.mudar_pasta(str(self.avulsa.parent))
+        return str(self.avulsa)
+
+    @staticmethod
+    def definir_jogador(sid):
+        _gravar(ARQ_JOGADOR, json.dumps({"id": sid}))
+
+    # ---- fila de análise: uma demo por vez, em processo separado (a janela não trava e a memória é devolvida)
+
+    def enfileirar(self, demos, na_frente=False):
+        with self.trava:
+            for x in demos:
+                situacao = self.situacao(*x)
+                if situacao in ("pronta", "lendo") or (situacao == "erro" and not na_frente):
+                    continue
+                self.fila = [y for y in self.fila if y[0] != x[0]]
+                self.fila.insert(0 if na_frente else len(self.fila), x)
+                self.erros.pop(self._chave(*x), None)
+                if na_frente:
+                    self.pedidas.add(self._chave(*x))
+            self.acordar.notify()
+
+    def _trabalhar(self):
+        while True:
+            with self.trava:
+                self.lendo = None
+                while not self.fila or self._esperar_jogo():
+                    self.acordar.wait(15 if self.fila else None)
+                demo, info = self.fila.pop(0)
+                chave = self.lendo = self._chave(demo, info)
+            try:
+                treino = TREINO.search(demo.name) and demo != self.avulsa
+                jogador = self.jogador()
+                resumo = self._analisar(demo, self.cache_de(demo, info), jogador if treino else None)
+                if treino:
+                    historico.guardar_treino("gravacoes", jogador, demo.name, info.st_mtime, {**resumo, "sens": perfil.sensibilidade(jogador)})
+                    self.treinos_lidos += 1
+                    continue
+                with self.trava:
+                    self.resumos[chave] = resumo
+                    _gravar(ARQ_RESUMOS, json.dumps(self.resumos))
+                self.apagar_antigas()
+            except Exception as erro:
+                with self.trava:
+                    self.erros[chave] = str(erro)
+
+    def _esperar_jogo(self):
+        """Ler uma demo usa até 1 GB: com o CS2 aberto, só a que o usuário mandou abrir."""
+        self.esperando_jogo = self._chave(*self.fila[0]) not in self.pedidas and steam.cs2_aberto()
+        return self.esperando_jogo
+
+    def _analisar(self, demo, destino, treino_de=None):
+        with self.trava:
+            if self.fechando:
+                raise RuntimeError("O aplicativo está fechando.")
+            leitor = "treino" if treino_de else "demo"
+            self.processo = subprocess.Popen(
+                # instalado não há Python: o próprio .exe faz a leitura (ver janela.py)
+                [sys.executable, *(["--ler", leitor] if INSTALADO else ["-m", f"motor.{leitor}"]), str(demo), str(destino),
+                 *([treino_de] if treino_de else [])], cwd=RAIZ, stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                creationflags=subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
+        saida, erro = self.processo.communicate()
+        if self.processo.returncode:
+            linhas = erro.decode("utf-8", "replace").strip().splitlines()
+            raise RuntimeError(linhas[-1] if linhas else "a leitura foi interrompida")
+        return json.loads(saida)
+
+    def fechar(self):
+        with self.trava:
+            self.fechando = True
+            if self.processo and self.processo.poll() is None:
+                self.processo.terminate()
+
+    # ---- Steam
+
+    def mudar_busca_ao_abrir(self, valor):
+        with self.trava:
+            self.opcoes["buscar_ao_abrir"] = bool(valor)
+            _gravar(ARQ_OPCOES, json.dumps(self.opcoes))
+
+    def buscar_na_steam(self):
+        with self.trava:
+            if self.steam["ativa"]:
+                return
+            self.steam = {"ativa": True, "texto": "Perguntando à Steam...", "erro": False, "progresso": None}
+        threading.Thread(target=self._buscar, daemon=True).start()
+
+    def _buscar(self):
+        def avisar(texto, **extra):
+            self.steam = {"ativa": True, "texto": texto, "erro": False, "progresso": None, **extra}
+        try:
+            pasta = self.pasta
+            if not Path(pasta).is_dir():
+                raise steam.Falha("Escolha uma pasta de demos que exista.")
+            novas = steam.faltando(steam.recentes(), pasta, self.opcoes.get("apagadas", ()))
+            baixadas = expiradas = 0
+            for i, partida in enumerate(novas, 1):
+                texto = f"Baixando partida {i} de {len(novas)}"
+                avisar(texto, progresso=0)
+                demo = steam.baixar(partida, pasta, lambda f: avisar(texto, progresso=round(f, 3)))
+                if demo:
+                    baixadas += 1
+                    self.enfileirar([(demo, demo.stat())])
+                else:
+                    expiradas += 1
+            texto = (f"{baixadas} partida(s) nova(s) baixada(s)." if baixadas else
+                     "Nenhuma partida nova para baixar." if expiradas else "Tudo em dia: nenhuma partida nova.")
+            if expiradas:
+                texto += f" {expiradas} já não estão mais nos servidores da Valve."
+            avisar(texto, ativa=False)
+        except steam.Falha as erro:
+            avisar(str(erro), ativa=False, erro=True)
+        except Exception as erro:
+            avisar(f"A busca na Steam falhou: {erro}", ativa=False, erro=True)

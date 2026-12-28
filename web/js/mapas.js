@@ -1,0 +1,46 @@
+// Tela Mapas: o usuário diz o mapa e com quem vai jogar; as dicas vêm do histórico de cada um.
+import { esc, fundoDoMapa, nomeMapa } from './util.js';
+import { n } from './perfil.js';
+import { capa, faixa, numeros } from './blocos.js';
+
+const falas = lista => lista.map(([tipo, texto]) => `<div class="fala ${tipo}">${esc(texto)}</div>`).join('');
+const plural = (q, palavra) => `${q} ${palavra}${q === 1 ? '' : 's'}`;
+const NA_FRENTE = 6;  // colegas mostrados como botão; o resto fica na lista
+
+function lado(nome, classe, d) {
+  return `<div class="lado-jogador" style="--lado:var(--${classe})"><h3>${nome}</h3>${d.rounds
+    ? `<div class="nums">${numeros([['Rounds vencidos', n(100 * d.vencidos / d.rounds, 0, '%')], ['Rating', n(d.rating, 2), d.rating === null ? '' : faixa(d.rating, [1.1, .9])], ['Kills', d.kills], ['Mortes', d.mortes]])}</div>
+      <div class="trilho" title="${d.vencidos} de ${d.rounds} rounds vencidos"><i style="width:${100 * d.vencidos / d.rounds}%"></i></div>${falas(d.dicas) || '<p class="nota">Nada se repete o bastante para virar dica.</p>'}`
+    : '<p class="nota">Sem rounds deste lado.</p>'}</div>`;
+}
+
+function jogador(j, mapa) {
+  const origem = j.partidas ? `${plural(j.partidas, 'partida')} em ${esc(nomeMapa(mapa))}, ${plural(j.vitorias, 'vitória')}${j.partidas < 3 ? ' · poucas partidas: tome como indício' : ''}`
+    : `Sem partidas em ${esc(nomeMapa(mapa))} neste computador: números de ${plural(j.total, 'partida')} em outros mapas`;
+  return `<div class="cx"><div class="entre"><h2 style="margin:0">${esc(j.nome)}</h2><span class="nota" style="margin:0">${origem}</span></div>
+    ${falas(j.dicas)}<div class="colunas">${lado('De TR', 'tr', j.lados[0])}${lado('De CT', 'ct', j.lados[1])}</div></div>`;
+}
+
+/** `opcoes`: { mapas, colegas }; `escolhidos`: Set com os colegas marcados. */
+export function mapas(opcoes, dados, escolhidos) {
+  const botoes = opcoes.mapas.map(x => `<button data-mapa="${esc(x.mapa)}" class="com-mapa" style="${fundoDoMapa(x.mapa)}" aria-pressed="${x.mapa === dados.mapa}"><b>${
+    esc(nomeMapa(x.mapa))}</b><small>${x.partidas ? plural(x.partidas, 'partida') : 'sem partidas'}</small></button>`).join('');
+  const visiveis = opcoes.colegas.filter((c, i) => i < NA_FRENTE || escolhidos.has(c.sid)), resto = opcoes.colegas.filter(c => !visiveis.includes(c));
+  const cheio = escolhidos.size >= 4;
+  const semColegas = opcoes.so_amigos ? '<h2>Com quem você vai jogar?</h2><p class="nota">Nenhum amigo da sua lista da Steam tem partidas neste aplicativo. Peça as demos dele e coloque na pasta das demos.</p>' : '';
+  const colegas = opcoes.colegas.length ? `<h2>Com quem você vai jogar?</h2><div class="colegas">${visiveis.map(c =>
+    `<button data-colega="${c.sid}" aria-pressed="${escolhidos.has(c.sid)}"${cheio && !escolhidos.has(c.sid) ? ' disabled' : ''}>${escolhidos.has(c.sid) ? '✓ ' : ''}${esc(c.nome)}<small>${
+      c.juntos ? `${c.juntos}x com você` : plural(c.partidas, 'partida')}</small></button>`).join('')}${resto.length && !cheio
+    ? `<select data-outro-colega aria-label="Outro colega"><option value="">Outro colega...</option>${resto.map(c => `<option value="${c.sid}">${esc(c.nome)}</option>`).join('')}</select>` : ''}</div>
+    <p class="nota">${opcoes.so_amigos ? 'Aparecem os amigos da sua lista da Steam que têm partidas neste aplicativo.' : 'Não achei sua lista de amigos da Steam neste computador, então aparecem todos os que jogaram com você.'} Para ter o histórico de outro, ou mais partidas de um deles, peça as demos e coloque na pasta das demos.</p>` : semColegas;
+  const [tr, ct] = dados.gerais;
+  const plano = dados.jogadores.length > 1 ? `<h2>Plano para este jogo</h2>${falas(dados.plano) || '<p class="nota">Ainda não há partidas suficientes para comparar vocês.</p>'}` : '';
+  const semNada = !dados.jogadores.length ? '<div class="dica">Abra uma partida e defina seu jogador padrão para ver as dicas do seu histórico.</div>' : '';
+  const eu = dados.jogadores[0], parte = d => n(d.rounds ? 100 * d.vencidos / d.rounds : null, 0, '%');
+  const imagem = capa(dados.mapa, { alto: `<span class="nomes">${dados.jogadores.map(j => `<span>${esc(j.nome)}</span>`).join('')}</span>`,
+    titulo: eu && !eu.partidas ? '<p>Você ainda não tem partidas aqui neste computador.</p>' : '',
+    itens: eu?.partidas ? [['Partidas', eu.partidas], ['Vitórias', n(100 * eu.vitorias / eu.partidas, 0, '%')], ['Rounds de TR', parte(eu.lados[0])], ['Rounds de CT', parte(eu.lados[1])]] : [] });
+  return `${imagem}<div class="escolha-mapa" role="group" aria-label="Mapa">${botoes}</div>${colegas}
+    ${plano}${semNada}${dados.jogadores.length ? `<h2>${dados.jogadores.length > 1 ? 'Cada jogador' : 'Seu histórico'}</h2>${dados.jogadores.map(j => jogador(j, dados.mapa)).join('')}` : ''}
+    ${tr.length ? `<h2>O básico do mapa</h2><div class="colunas"><div><h3 style="color:var(--tr)">De TR</h3>${falas(tr.map(x => ['', x]))}</div><div><h3 style="color:var(--ct)">De CT</h3>${falas(ct.map(x => ['', x]))}</div></div>` : ''}`;
+}

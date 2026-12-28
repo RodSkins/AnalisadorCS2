@@ -1,0 +1,22 @@
+# dados do jogador e das partidas (pessoais; ficam só neste PC)
+historico.db*
+resumos.json
+jogador_padrao.json
+pasta_demos.txt
+opcoes.json
+guardadas/
+*.dem
+# anotações do projeto, com detalhes pessoais: o repositório é público
+contexto.md
+historico.md
+# estudos com nomes reais de outros jogadores
+design/*.html
+
+# criados pelo app ou pela montagem do instalador
+cache/
+ferramentas/
+instalado.txt
+*.log
+__pycache__/
+instalador/trabalho/
+instalador/*.exe

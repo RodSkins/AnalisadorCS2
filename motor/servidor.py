@@ -1,0 +1,227 @@
+"""Servidor local da interface. Só atende este computador.
+
+Para mexer no design pelo navegador: `py -3.13 -m motor.servidor` e abra http://127.0.0.1:8730
+"""
+import gzip, json, re, sys, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+from motor import RAIZ, dicas, historico, mapas, perfil, raiox, sugestoes
+from motor.tarefas import Tarefas
+
+WEB = RAIZ / "web"
+# tipos fixos: o registro do Windows às vezes diz que .js é texto e o navegador recusa
+TIPOS = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
+         ".js": "text/javascript; charset=utf-8", ".png": "image/png", ".woff2": "font/woff2", ".jpg": "image/jpeg",
+         ".webp": "image/webp"}
+IMAGEM = re.compile(r"/(mapas|icones)/([a-z0-9_-]+\.(?:png|svg))")
+
+
+class Recusado(Exception):
+    def __init__(self, codigo, texto):
+        super().__init__(texto)
+        self.codigo = codigo
+
+
+class Pedido(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_):
+        pass
+
+    @property
+    def tarefas(self):
+        return self.server.tarefas
+
+    def responder(self, corpo, tipo="application/json; charset=utf-8", codigo=200, guardar="no-store", gz=False):
+        if not isinstance(corpo, bytes):
+            corpo = json.dumps(corpo, ensure_ascii=False).encode("utf-8")
+        self.send_response(codigo)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Content-Length", str(len(corpo)))
+        self.send_header("Cache-Control", guardar)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
+        self.end_headers()
+        self.wfile.write(corpo)
+
+    def atender(self, metodo):
+        try:
+            # outro site aberto no navegador não pode falar com o aplicativo
+            if self.headers.get("Host") not in self.server.enderecos:
+                raise Recusado(403, "Endereço recusado.")
+            url = urlsplit(self.path)
+            if url.path.startswith("/api/"):
+                if self.headers.get("X-Analisador") != "1":
+                    raise Recusado(403, "Pedido recusado.")
+                metodo(url.path[5:], {k: v[0] for k, v in parse_qs(url.query).items()})
+            elif self.command == "GET":
+                self.arquivo(url.path)
+            else:
+                raise Recusado(404, "Não encontrado.")
+        except Recusado as erro:
+            self.close_connection = True
+            self.responder({"erro": str(erro)}, codigo=erro.codigo)
+        except ConnectionError:
+            self.close_connection = True
+        except Exception as erro:
+            self.close_connection = True
+            self.responder({"erro": f"{type(erro).__name__}: {erro}"}, codigo=500)
+
+    def do_GET(self):
+        self.atender(self.ler)
+
+    def do_POST(self):
+        self.atender(self.mudar)
+
+    def arquivo(self, caminho):
+        achado = IMAGEM.fullmatch(caminho)
+        if achado:
+            try:
+                arq = mapas.imagem(*achado.groups())
+            except OSError:
+                raise Recusado(404, "Imagem indisponível.")
+            return self.responder(arq.read_bytes(), TIPOS[arq.suffix], guardar="max-age=604800")
+        if caminho == "/foto.png":  # só a do jogador padrão
+            foto = perfil.foto(self.tarefas.jogador())
+            if not foto:
+                raise Recusado(404, "Sem foto.")
+            return self.responder(foto.read_bytes(), "image/png", guardar="no-cache")
+        arq = (WEB / (caminho.lstrip("/") or "index.html")).resolve()
+        if not arq.is_relative_to(WEB) or arq.suffix not in TIPOS or not arq.is_file():
+            raise Recusado(404, "Não encontrado.")
+        self.responder(arq.read_bytes(), TIPOS[arq.suffix], guardar="no-cache")
+
+    def demo(self, args):
+        achada = self.tarefas.achar(args.get("id", ""))
+        if not achada:
+            raise Recusado(404, "Esta demo não está mais na pasta.")
+        return achada
+
+    def partida(self, args):
+        achada = self.tarefas.partida(str(args.get("id", "")))
+        if not achada:
+            raise Recusado(404, "Esta partida não está mais na lista.")
+        return achada
+
+    def analise(self, args, nome):
+        """Bytes já compactados de um arquivo da análise, ou None se ela ainda não está pronta."""
+        try:
+            return (self.partida(args)[2] / nome).read_bytes()
+        except FileNotFoundError:
+            return None
+
+    def ler(self, rota, args):
+        if rota == "estado":
+            return self.responder(self.tarefas.estado())
+        if rota == "mapas":
+            return self.responder(dicas.mapas_e_colegas(self.tarefas.prontas(), self.tarefas.jogador(), perfil.amigos(self.tarefas.jogador())))
+        if rota == "preparo":
+            sids = [s for s in (self.tarefas.jogador(), *args.get("colegas", "").split(",")[:4]) if s]
+            return self.responder(dicas.preparo(self.tarefas.prontas(), args.get("mapa", ""), list(dict.fromkeys(sids))))
+        if rota == "duelos":
+            return self.responder(dicas.duelos_no_mapa(self.tarefas.analises(), args.get("jogador"), args.get("mapa")))
+        if rota == "lugares":
+            return self.responder(dicas.LUGARES)
+        if rota == "perfil":
+            analises, jogador = self.tarefas.analises(), self.tarefas.jogador()
+            return self.responder({**perfil.resumo([a[2] for a in analises], jogador), "premier": raiox.atual(analises, jogador),
+                                   "pausa": raiox.pausa(analises, jogador)})
+        if rota == "raiox":
+            return self.responder(raiox.resumo(self.tarefas.analises(), self.tarefas.jogador(), args.get("escopo", "")))
+        if rota == "treino":
+            jogador = self.tarefas.jogador()
+            return self.responder({**perfil.treino(jogador), "csgo": str(self.tarefas.pasta)} if jogador else {})
+        if rota == "partida":
+            dados = self.analise(args, "partida.json.gz")
+            if dados is None:
+                self.tarefas.enfileirar([self.demo(args)], na_frente=True)
+                return self.responder({"aguarde": True}, codigo=202)
+            return self.responder(dados, gz=True)
+        if rota == "historico" and re.fullmatch(r"\d{1,20}", args.get("jogador", "")):
+            historico.completar(self.tarefas.analises(), args["jogador"])
+            return self.responder(historico.listar(args["jogador"]))
+        if rota == "sugestoes" and re.fullmatch(r"\d{1,20}", args.get("jogador", "")):
+            analises = self.tarefas.analises()
+            historico.completar(analises, args["jogador"])  # a tendência usa o histórico, e o Início não passa pela Evolução
+            return self.responder(sugestoes.montar(analises, args["jogador"]))
+        if rota == "round" and args.get("n", "").isdecimal():
+            dados = self.analise(args, f"round_{int(args['n'])}.json.gz")
+            if dados is not None:
+                return self.responder(dados, gz=True)
+        raise Recusado(404, "Não encontrado.")
+
+    def mudar(self, rota, args):
+        tamanho = int(self.headers.get("Content-Length") or 0)
+        if tamanho > 65536:
+            raise Recusado(413, "Pedido grande demais.")
+        corpo = json.loads(self.rfile.read(tamanho) or b"{}")
+        t = self.tarefas
+        if rota == "historico":
+            nome, quando, _ = self.partida(corpo)
+            dados = self.analise(corpo, "partida.json.gz")
+            partida = json.loads(gzip.decompress(dados)) if dados else {"jogadores": []}
+            if not any(j["sid"] == corpo.get("jogador") for j in partida["jogadores"]):
+                raise Recusado(404, "Jogador não encontrado nesta partida.")
+            data = time.strftime(historico.DATA, time.localtime(quando))
+            historico.completar(t.analises(), corpo["jogador"])
+            return self.responder(historico.registrar(nome, data, partida, corpo["jogador"]))
+        if rota == "pasta":
+            if not t.mudar_pasta(str(corpo.get("pasta", ""))):
+                raise Recusado(400, "Pasta não encontrada.")
+        elif rota == "procurar":
+            if not self.server.procurar:
+                raise Recusado(400, "Só funciona na janela do aplicativo. Aqui, use o campo da pasta.")
+            escolhida = self.server.procurar()
+            return self.responder({"id": t.escolher(escolhida) if escolhida else None})
+        elif rota == "jogador" and re.fullmatch(r"\d{1,20}", str(corpo.get("id"))):
+            t.definir_jogador(corpo["id"])
+        elif rota == "treino_modo" and t.jogador() and type(corpo.get("sessao")) is int and corpo.get("modo") in ("", *perfil.MODOS):
+            historico.marcar_modo(t.jogador(), corpo["sessao"], corpo["modo"])
+        elif rota == "apagar":
+            try:
+                t.apagar(str(corpo.get("id", "")))
+            except PermissionError:
+                raise Recusado(409, "O arquivo está em uso. Feche a demo no CS2 e tente de novo.")
+            except OSError as erro:
+                raise Recusado(400, str(erro))
+        elif rota == "apagar_dias":
+            try:
+                t.mudar_prazo(corpo.get("dias"))
+            except ValueError as erro:
+                raise Recusado(400, str(erro))
+        elif rota == "ler_todas":
+            t.enfileirar(t.demos())
+        elif rota == "steam":
+            t.buscar_na_steam()
+        elif rota == "steam_ao_abrir":
+            t.mudar_busca_ao_abrir(corpo.get("valor"))
+        else:
+            raise Recusado(404, "Não encontrado.")
+        self.responder({})
+
+
+class Servidor(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, porta=0, procurar=None):
+        super().__init__(("127.0.0.1", porta), Pedido)
+        self.porta = self.server_address[1]
+        self.enderecos = {f"127.0.0.1:{self.porta}", f"localhost:{self.porta}"}
+        self.procurar = procurar  # função que abre a janela de escolher arquivo
+        self.tarefas = Tarefas()
+
+
+def main(porta=8730):
+    servidor = Servidor(int(porta))
+    print(f"Analisador CS2 em http://127.0.0.1:{servidor.porta} (Ctrl+C para sair)", flush=True)
+    try:
+        servidor.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        servidor.tarefas.fechar()
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:2])

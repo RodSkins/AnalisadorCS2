@@ -1,0 +1,36 @@
+/* Tema: cores, fontes e medidas de todo o aplicativo.
+   Para mudar o visual, comece por aqui; o replay e o radar também leem estas cores. */
+:root {
+  --fundo: #141318;
+  --fundo-menu: #18161d;
+  --painel: #1e1c24;
+  --painel-2: #25222d;
+  --linha-par: #26232e;
+  --borda: #2e2b37;
+  --trilho: #ffffff14;
+
+  --texto: #e5e7eb;
+  --texto-2: #a5a1b2;
+  --texto-forte: #ffffff;
+
+  --destaque: #ff7a45;
+  --destaque-texto: #111111;
+  --destaque-fundo: #46301f;
+  --meu-time: var(--destaque);
+  --adversario: #6f8fd0;
+
+  --bom: #4ade80;
+  --ruim: #f87171;
+  --medio: #facc15;
+
+  /* lados do jogo */
+  --tr: #e3a23c;
+  --ct: #6f8fd0;
+  --mapa-tr: #ffb13d;
+  --mapa-ct: #4da3ff;
+
+  --fonte: "Segoe UI", system-ui, sans-serif;
+  --raio: 12px;
+  --raio-p: 8px;
+  --lateral: 236px;
+}

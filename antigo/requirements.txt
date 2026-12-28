@@ -1,0 +1,5 @@
+demoparser2
+pandas
+streamlit>=1.69
+matplotlib
+pywebview

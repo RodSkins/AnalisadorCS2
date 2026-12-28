@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Analisador CS2</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/tema.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body data-tela="inicio">
+<aside id="lateral" class="lateral">
+  <nav class="menu" aria-label="Seções">
+    <button data-ir="inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>Início</span></button>
+    <button data-ir="raiox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span>Raio-X</span></button>
+    <button data-ir="mapas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13L9 17l6 3 6-2.5v-13L15 7zM9 4v13M15 7v13"/></svg><span>Mapas</span></button>
+    <button data-ir="evolucao"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 15l4-5 3 3 5-6"/></svg><span>Evolução</span></button>
+    <button data-ir="treino"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span>Treino</span></button>
+  </nav>
+  <div class="lista">
+    <h2 class="rot">Partidas</h2>
+    <nav id="partidas" class="partidas" aria-label="Partidas"></nav>
+    <div id="escolha-jogador" hidden>
+      <label class="campo">Jogador <select id="jogador"></select></label>
+      <button id="padrao">Definir como padrão</button>
+      <p id="padrao-aviso" class="nota"></p>
+    </div>
+  </div>
+  <div class="menu rodape">
+    <button data-ir="config"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Configurações</span></button>
+    <button id="recolher" aria-controls="lateral"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg><span>Ocultar menu</span></button>
+  </div>
+</aside>
+<main id="principal">
+  <section id="inicio">
+    <section id="agora" aria-label="O que fazer agora"></section>
+    <section id="perfil" aria-label="Suas estatísticas"></section>
+    <header class="cabeca"><h2>Suas partidas</h2><button id="ler-todas" hidden></button><button id="buscar" class="principal">Buscar na Steam</button></header>
+    <div id="steam-aviso" class="aviso-steam" role="status"></div>
+    <nav id="grade" class="grade" aria-label="Partidas"></nav>
+  </section>
+  <section id="config" hidden>
+    <h2>Configurações</h2>
+    <div class="cx"><h3>Pasta das demos</h3>
+      <label class="campo">Caminho da pasta <input id="pasta" type="text" spellcheck="false"></label>
+      <p id="pasta-aviso" class="nota erro" role="status"></p>
+      <button id="procurar">Procurar demo...</button>
+      <p class="nota">Ao procurar, a demo escolhida é aberta e a pasta dela passa a ser a pasta das demos.</p></div>
+    <div class="cx"><h3>Steam</h3>
+      <label class="opcao"><input type="checkbox" id="ao-abrir"> Buscar partidas novas sempre que o aplicativo abrir</label></div>
+    <div class="cx"><h3>Demos no disco</h3>
+      <p id="demos-total"></p>
+      <p class="nota">Cada demo ocupa de 150 a 250 MB; a análise, menos de 1 MB. Ao apagar uma demo já analisada, as estatísticas, as dicas e o replay 2D continuam no aplicativo. Só não dá mais para abrir a partida no CS2.</p>
+      <label class="opcao">Apagar sozinho as demos já analisadas com mais de <select id="apagar-dias"><option value="0">nunca</option><option value="30">30 dias</option><option value="60">60 dias</option><option value="90">90 dias</option><option value="180">180 dias</option></select></label>
+      <p id="demos-aviso" class="nota erro" role="status"></p>
+      <div id="demos" class="demos"></div></div>
+  </section>
+  <header id="topo"></header>
+  <div id="abas" class="abas" role="tablist"></div>
+  <section id="painel" role="tabpanel"></section>
+</main>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
