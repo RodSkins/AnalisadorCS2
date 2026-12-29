@@ -28,13 +28,13 @@ GERAIS = {
     "de_inferno": (["Tome a Banana com molotov e flash antes de decidir o bomb; sem ela, o B fica fechado.",
                     "Para entrar no A, isole com smoke a biblioteca e o pit e saia do meio e do apartamento ao mesmo tempo."],
                    ["Use granadas cedo na Banana, mas recue vivo: retomar o B é difícil.",
-                    "No apartamento e no meio, jogue em dupla para a sua morte ser trocada."]),
+                    "No apartamento e no meio, jogue em dupla, para a sua morte ser vingada."]),
     "de_nuke": (["Do lado de fora, atravesse só com uma parede de smokes; correr no aberto entrega o round.",
                  "No lobby, ameace o A pelo hut e pela squeaky ao mesmo tempo para dividir a defesa."],
-                ["Os bombs ficam um em cima do outro: jogue pela informação e gire rápido.",
-                 "Avise cedo quando passarem pelo lado de fora; perder o secret deixa o B exposto."]),
-    "de_ancient": (["O controle do meio permite dividir qualquer um dos bombs. Tome-o com smoke e flash, não no peito.",
-                    "No B, entre pela rampa e pela lateral juntos; por um lado só, a defesa cruza a mira."],
+                ["Os bombs ficam um em cima do outro: espere saber onde os TRs estão e troque de bomb rápido.",
+                 "Avise cedo quando os TRs passarem pelo lado de fora; perder o secret deixa o B exposto."]),
+    "de_ancient": (["O controle do meio permite dividir qualquer um dos bombs. Tome-o com smoke e flash, nunca sem granadas.",
+                    "No B, entre pela rampa e pela lateral juntos; por um lado só, a defesa inteira mira no mesmo lugar."],
                    ["Dispute o meio com granadas e recue; perder um jogador ali cedo abre o mapa.",
                     "Na rampa do B, uma molotov no começo atrasa a entrada até a ajuda chegar."]),
     "de_anubis": (["Meio e canal dão acesso aos dois bombs: controle um deles antes de executar.",
@@ -43,24 +43,24 @@ GERAIS = {
                    "Guarde smoke e molotov para atrasar a entrada quando ouvir a execução."]),
     "de_dust2": (["No fundo (long), saia da porta com flash e em dupla.",
                   "Feche a porta do meio com smoke antes de atravessar para o caminho do A."],
-                 ["No fundo, jogue com um companheiro ou flash; sozinho, recue e segure do bomb.",
+                 ["No fundo, jogue com um companheiro ou flash; sozinho, recue e defenda de dentro do bomb.",
                   "No B, atrase o túnel com molotov e smoke e peça ajuda cedo."]),
     "de_overpass": (["Tome os banheiros e o conector antes de decidir: eles ligam o A ao B.",
                      "No B, entre pelo monster e pelo caminho curto juntos, com smoke na ponte e no fundo."],
-                    ["Avance nos banheiros só com flash e saída; perder alguém ali abre o A.",
+                    ["Avance nos banheiros só com flash e com um caminho para recuar; perder alguém ali abre o A.",
                      "No B, molotov no caminho curto e no monster atrasa bem a entrada."]),
     "de_train": (["Os corredores entre os trens são longos: corte-os com smoke antes de atravessar.",
                   "Ataque o A por mais de uma entrada; por uma só, a defesa fica com a mira parada."],
                  ["Use os trens como cobertura e mude de posição depois de cada kill.",
-                  "Gire pelo conector só com informação; os dois bombs ficam longe para quem erra."]),
+                  "Troque de bomb pelo conector só quando souber onde os TRs estão; os dois bombs ficam longe um do outro, e um giro errado custa o round."]),
     "de_vertigo": (["Ganhe a rampa do A aos poucos, com granadas, antes de executar.",
                     "Ameace a escada do B quando a defesa gastar tudo na rampa."],
                    ["Guarde granadas para a rampa do A durante o round todo, não só no começo.",
-                    "No B, jogue para atrasar a subida da escada; o giro é curto."]),
+                    "No B, jogue para atrasar a subida da escada: a ajuda chega rápido."]),
     "de_cache": (["O meio abre os dutos para o B e a highway para o A: tome-o com smoke e flash.",
-                  "No A, saia do principal e da squeaky juntos."],
+                  "No A, saia do principal e da squeaky ao mesmo tempo."],
                  ["Segure o meio com ajuda: perdê-lo divide a defesa.",
-                  "No B, molotov na entrada principal e recuo; não dispute de peito aberto."]),
+                  "No B, jogue molotov na entrada principal e recue; não dispute sem cobertura."]),
 }
 _lidas = {}  # (análise, jogador) -> o que interessa da partida
 
@@ -184,8 +184,8 @@ def _do_lado(partidas, lado, com_lugar=True):
     for onde, n in caiu.most_common(1):
         if n >= 3 and n >= .15 * len(mortes):
             k = matou[onde]
-            dicas.append(["ruim" if k < n else "bom", f"Onde mais morre: {lugar(onde)}, {n} de {len(mortes)} mortes, com {_s(k, 'kill')} de lá."
-                          + (" Mude o ângulo ou espere ajuda." if k < n else " A troca compensa.")])
+            dicas.append(["ruim" if k < n else "bom", f"Onde mais morre: {lugar(onde)}, com {n} das {len(mortes)} mortes e {_s(k, 'kill')} nesse lugar."
+                          + (" Mude o ângulo ou espere ajuda." if k < n else " Mesmo assim, o lugar compensa.")])
     bons = [(k - caiu[o], k, o) for o, k in matou.items() if k >= 3 and k > caiu[o]]
     if bons:
         _, k, onde = max(bons)
@@ -193,11 +193,11 @@ def _do_lado(partidas, lado, com_lugar=True):
     abertas = [d for d in mortes if d["abertura"]]
     if len(abertas) >= 3 and len(abertas) >= .2 * len(rounds):
         onde, n = max(Counter(d["lugar"] for d in abertas if d["lugar"] and com_lugar).items(), key=lambda x: x[1], default=("", 0))
-        dicas.append(["ruim", f"Primeiro a morrer em {len(abertas)} de {len(rounds)} rounds" + (f", {n} deles neste ponto: {lugar(onde)}." if n >= 2 else ".")
-                      + (" Entre com flash ou deixe outro abrir." if lado == 2 else " Não dispute o primeiro contato sozinho.")])
+        dicas.append(["ruim", f"Foi a primeira morte do round em {len(abertas)} de {len(rounds)} rounds" + (f", {n} deles neste ponto: {lugar(onde)}." if n >= 2 else ".")
+                      + (" Entre com flash ou deixe um companheiro ir na frente." if lado == 2 else " Não dispute o primeiro contato sozinho.")])
     cedo = sum(d["seg"] < CEDO for d in mortes)
     if cedo >= 3 and cedo >= .25 * len(mortes):
-        dicas.append(["ruim", f"{cedo} de {len(mortes)} mortes foram nos primeiros {CEDO} s. Segure mais o começo do round."])
+        dicas.append(["ruim", f"{cedo} de {len(mortes)} mortes foram nos primeiros {CEDO} s. Espere mais antes do primeiro duelo."])
     return {"rounds": len(rounds), "vencidos": sum(map(bool, rounds)), "kills": len(kills), "mortes": len(mortes),
             "rating": sum(r * n for r, n in notas) / peso if peso else None, "dicas": dicas}
 
@@ -213,7 +213,7 @@ def _jogador(todas, mapa, sid, nome):
         dicas.append(["ruim", f"Lado mais fraco: {fraco}, com rating {menor} contra {maior} no outro."])
     mortes, sobras = tr["mortes"] + ct["mortes"], sum(x["util"]["perdidas"] for x in base)
     if mortes >= 8 and sobras >= .7 * mortes:
-        dicas.append(["ruim", f"{sobras} granadas sobraram no inventário em {mortes} mortes. Use-as antes de disputar."])
+        dicas.append(["ruim", f"{sobras} granadas ficaram sem usar em {mortes} mortes. Jogue as granadas antes do duelo."])
     return {"sid": sid, "nome": nome, "partidas": len(aqui), "vitorias": sum(x["saldo"] > 0 for x in aqui), "total": len(todas),
             "dicas": dicas, "lados": [tr, ct]}
 
@@ -250,10 +250,10 @@ def _plano(jogadores, historicos, mapa):
         if contas:
             taxa, g, n, nome, onde = max(contas)
             if taxa >= .5:
-                plano.append(["bom", f"{'Quem abre' if lado == 2 else 'Quem disputa o primeiro contato'} de {LADOS[lado]}: {nome}, que ganhou {g} de {n} duelos de abertura {onde}."])
+                plano.append(["bom", f"{'Quem vai na frente' if lado == 2 else 'Quem disputa o primeiro contato'} de {LADOS[lado]}: {nome}, que ganhou {g} de {n} primeiros duelos do round {onde}."])
             taxa, g, n, nome, onde = min(contas)
             if taxa <= .35:
-                plano.append(["ruim", f"De {LADOS[lado]}, {nome} não deve ir na frente: ganhou {g} de {n} duelos de abertura {onde}. Melhor entrar logo atrás, para trocar."])
+                plano.append(["ruim", f"De {LADOS[lado]}, {nome} não deve ir na frente: ganhou {g} de {n} primeiros duelos do round {onde}. Melhor entrar logo atrás, para vingar quem for na frente."])
 
     # onde cada um rende mais no mapa
     for lado in LADOS:
@@ -282,7 +282,7 @@ def _plano(jogadores, historicos, mapa):
            for nome, h in zip(nomes, historicos) if len(h) >= 2]
     if len(com) >= 2:
         dano, cegos, nome = max(com, key=lambda x: x[0] + 10 * x[1])
-        plano.append(["bom", f"Granadas de apoio: {nome}, com média de {dano:.0f} de dano e {str(round(cegos, 1)).replace('.', ',')} inimigos cegados por partida."])
+        plano.append(["bom", f"Granadas de apoio: {nome}, com média de {dano:.0f} de dano e {str(round(cegos, 1)).replace('.', ',')} adversários cegados por partida."])
 
     # trocas entre cada dupla, em qualquer mapa, contra o que caberia a cada companheiro se fosse igual para todos
     mortas = [(d, len(x["time"]) - 1) for h in historicos for x in h for d in x["duelos"] if not d["matou"] and len(x["time"]) > 1]
@@ -296,7 +296,7 @@ def _plano(jogadores, historicos, mapa):
         taxa = 100 * trocas / mortes if mortes else 0
         if mortes >= 40 and esperado and not .6 * esperado < taxa < 1.4 * esperado:
             pouco = taxa < esperado
-            plano.append(["ruim" if pouco else "bom", f"{a['nome']} e {b['nome']} trocam a morte um do outro {'menos' if pouco else 'mais'} que o normal: {taxa:.0f}% das vezes, contra {esperado:.0f}% esperados entre companheiros."
+            plano.append(["ruim" if pouco else "bom", f"{a['nome']} e {b['nome']} vingam a morte um do outro {'menos' if pouco else 'mais'} que o normal: {taxa:.0f}% das vezes, contra {esperado:.0f}% esperados entre companheiros."
                           + (" Joguem mais perto." if pouco else "")])
     return plano
 

@@ -180,16 +180,16 @@ export async function montarReplay(raiz, { p, eu, round: primeiroRound, buscarRo
     if (inimigo && m.de === eu.sid) { const q = mortes.slice(0, i + 1).filter(x => x.inimigo && x.de === eu.sid).length; if (q > 1) l.push(`Sua ${q}ª kill no round`); }
     if (vitima) {
       l.push(`${m.em === eu.sid ? 'Você tinha' : `${nome(m.em)} tinha`} ${vitima[VIDA]} de vida`);
-      const naMao = doInventario(vitima[ARMA]);
-      if (['smoke', 'flash', 'he', 'molotov', 'incendiary', 'decoy'].includes(naMao)) l.push('Com granada na mão'); else if (naMao === 'knife') l.push('Com a faca na mão'); else if (naMao === 'c4') l.push('Com a C4 na mão');
+      const naMao = doInventario(vitima[ARMA]), estava = m.em === eu.sid ? 'Você estava' : `${nome(m.em)} estava`;
+      if (['smoke', 'flash', 'he', 'molotov', 'incendiary', 'decoy'].includes(naMao)) l.push(`${estava} com uma granada na mão`); else if (naMao === 'knife') l.push(`${estava} com a faca na mão`); else if (naMao === 'c4') l.push(`${estava} com a C4 na mão`);
     }
-    if (autor && autor[VIDA] < 100) l.push(`${m.de === eu.sid ? 'Você estava' : `${nome(m.de)} estava`} com ${autor[VIDA]}`);
+    if (autor && autor[VIDA] < 100) l.push(`${m.de === eu.sid ? 'Você estava' : `${nome(m.de)} estava`} com ${autor[VIDA]} de vida`);
     // companheiro vivo mais perto de quem morreu
     const perto = vitima && m.pem[0] !== null && D.quadros[quadroEm(m.seg)].filter(j => j[SID] !== m.em && j[LADO] === vitima[LADO]).map(j => [metros([j[PX], j[PY], j[PZ]], m.pem), j[SID]]).sort((a, b) => a[0] - b[0])[0];
     if (vitima && m.pem[0] !== null) l.push(perto ? m.em === eu.sid ? `Seu companheiro mais próximo: ${nome(perto[1])}, a ${Math.round(perto[0])} m` : `${nome(m.em)} estava a ${Math.round(perto[0])} m do companheiro mais próximo${perto[1] === eu.sid ? ', você' : ''}` : m.em === eu.sid ? 'Você era o último vivo do time' : `${nome(m.em)} era o último vivo do time`);
     if (!inimigo) return l;
     const troca = mortes.find(x => x.em === m.de && x.seg >= m.seg && x.seg - m.seg <= TROCA && jogador[x.de]?.time === jogador[m.em]?.time);
-    l.push(troca ? `${troca.de === eu.sid ? 'Você vingou' : `${nome(troca.de)} vingou`} em ${decimal(troca.seg - m.seg, 1)} s` : 'Ninguém vingou essa morte em 5 s');
+    l.push(troca ? `${troca.de === eu.sid ? 'Você vingou' : `${nome(troca.de)} vingou`} essa morte em ${decimal(troca.seg - m.seg, 1)} s` : 'Ninguém vingou essa morte em 5 s');
     return l;
   }
   function explicar(m) {

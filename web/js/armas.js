@@ -33,7 +33,8 @@ function chaveDe(nome) {
   const n = nome.replace('weapon_', '').replace(/_off$/, '').replace('planted_', '');
   return /knife|bayonet/.test(n) ? 'knife' : INTERNO[n] || n;
 }
-export const nomeArma = nome => INVENTARIO[nome] ? nome : NOMES[chaveDe(nome)] || nome;
+const EM_PORTUGUES = { he: 'Granada HE', smoke: 'Smoke', flash: 'Flash', incendiary: 'Incendiária', c4: 'C4' };
+export const nomeArma = nome => EM_PORTUGUES[INVENTARIO[nome] || chaveDe(nome)] || (INVENTARIO[nome] ? nome : NOMES[chaveDe(nome)] || nome);
 export function imagem(chave, nome, classe = '') {
   const texto = esc(nomeArma(nome));
   return chave ? `<img class="${classe}" src="${urlIcone(chave)}" alt="${texto}" title="${texto}">` : texto;

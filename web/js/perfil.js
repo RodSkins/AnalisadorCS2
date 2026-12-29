@@ -35,7 +35,7 @@ function meta({ pontos, mudou }) {
   const base = (Math.floor(pontos / FAIXA) + 1) * FAIXA;
   return `<aside class="meta"><span class="nome">${termo('premier')}</span><strong>${n(pontos)}</strong>
     ${mudou === null ? '' : `<p>${variacao(mudou)} na última partida</p>`}
-    <div class="trilho"><i style="width:${100 * (pontos - base + FAIXA) / FAIXA}%"></i></div><p>Faltam <b>${n(base - pontos)}</b> pontos para os ${n(base)}</p></aside>`;
+    <div class="trilho"><i style="width:${100 * (pontos - base + FAIXA) / FAIXA}%"></i></div><p>${base - pontos === 1 ? 'Falta' : 'Faltam'} <b>${n(base - pontos)}</b> ${base - pontos === 1 ? 'ponto' : 'pontos'} para os ${n(base)}</p></aside>`;
 }
 
 const ANDAMENTO = { espera: ['', 'aparece na próxima partida'], cedo: ['', 'ainda é cedo para dizer'], cumprida: ['bom', '✓ alvo atingido'], melhor: ['bom', '▲ melhorando'],
@@ -78,17 +78,17 @@ export function perfil({ jogador, foto, partidas: p, carreira: c, treino: t }) {
   const ultimas = p && (p.total === 1 ? 'última partida' : `últimas ${p.total} partidas`);
   const esquerda = p ? medida('rating', p.rating, '<span data-tendencia>nota geral da sua atuação</span>') + medida('adr', p.adr, 'de vida tirada dos adversários por round')
     : vazia(termo('rating'), semPartidas) + vazia(termo('adr'), semPartidas);
-  const direita = p ? medida('kast', p.kast, 'dos rounds com kill, assistência, sobrevivência ou troca') + medida('kd', p.kd, 'kills para cada morte')
+  const direita = p ? medida('kast', p.kast, 'dos rounds em que você matou, deu assistência, sobreviveu ou foi vingado') + medida('kd', p.kd, 'kills para cada morte')
     : vazia(termo('kast'), semPartidas) + vazia(termo('kd'), semPartidas);
   const nome = p?.nome || '';
   const outros = [
-    c ? ficha('Carreira no CS', [[termo('kill', 'Kills'), n(c.kills)], [rotulo('K/D'), n(c.kd, 2)], [rotulo('Headshot'), n(c.hs, 0, '%')], ['Vezes melhor do round (MVP)', n(c.mvps)], ['Tiros que acertaram', n(c.precisao, 0, '%')],
+    c ? ficha('Carreira no CS', [[termo('kill', 'Kills'), n(c.kills)], [rotulo('K/D'), n(c.kd, 2)], [rotulo('Headshot'), n(c.hs, 0, '%')], ['Vezes em que foi o melhor do round (MVP)', n(c.mvps)], ['Tiros que acertaram', n(c.precisao, 0, '%')],
       [c.arma ? `Kills de ${silhueta(c.arma, 'icone')}` : 'Kills da arma preferida', n(c.arma_kills)], ['Tempo em partida', n(c.horas, 0, 'h')]]) : vazia('Carreira no CS', semSteam),
     p ? ficha(ultimas[0].toUpperCase() + ultimas.slice(1), [[rotulo('Headshot'), n(p.hs, 0, '%')], [termo('abertura', 'Primeiros duelos vencidos'), n(p.aberturas, 0, '%')], [termo('clutch', 'Clutches vencidos'), `${p.clutches_ganhos} de ${p.clutches}`],
       [termo('ajuste'), n(p.angulo, 1, '°')], [termo('parado_rifle', 'Rajadas de rifle com você parado'), n(p.parado, 0, '%')]]) : vazia('Suas partidas', semPartidas),
     caixaDeTreino(t),
   ];
-  return `<h2>Como você está jogando</h2>${p ? `<p class="nota">Média ${p.total === 1 ? 'da' : 'das'} ${ultimas}. Em toda régua, a direita é melhor. Clique num nome sublinhado para saber o que ele quer dizer.</p>` : ''}
+  return `<h2>Como você está jogando</h2>${p ? `<p class="nota">Média ${p.total === 1 ? 'da' : 'das'} ${ultimas}. Nas réguas, quanto mais à direita, melhor. Clique num nome sublinhado para ver o que significa.</p>` : ''}
     <div class="cx perfil"><div class="lado">${esquerda}</div>
     <figure class="foto">${foto ? `<img src="/foto.png?${esc(jogador)}" alt="Sua foto na Steam">` : `<span aria-hidden="true">${esc([...nome][0] || '?')}</span>`}
       ${nome ? `<figcaption><b>${esc(nome)}</b>${p ? `<span>${p.vitorias} ${p.vitorias === 1 ? 'vitória' : 'vitórias'} em ${p.total === 1 ? '1 partida' : `${p.total} partidas`}</span>` : ''}</figcaption>` : ''}</figure>

@@ -46,7 +46,7 @@ export function tabelaTime(nomeDoTime, meu, colunas, linhas, eu, grupos = null) 
     colunas.map(c => `<th scope="col">${rotuloDeColuna(c.nome)}</th>`).join('')}</tr>${corpo}</table></div></div>`;
 }
 /** Uma vez embaixo dos placares. */
-export const CORES_DO_PLACAR = '<p class="nota"><b class="bom">Verde ▲</b>: bom. <b class="medio">Amarelo</b>: razoável. <b class="ruim">Vermelho ▼</b>: a melhorar. <i class="estrela">★</i>: o melhor da partida. Clique no nome de uma coluna para ver o que ela quer dizer, ou no de um adversário para ver a mira dele.</p>';
+export const CORES_DO_PLACAR = '<p class="nota"><b class="bom">Verde ▲</b>: bom. <b class="medio">Amarelo</b>: razoável. <b class="ruim">Vermelho ▼</b>: a melhorar. <i class="estrela">★</i>: o melhor da partida. Clique no nome de uma coluna para ver o que ela quer dizer, ou no nome de um adversário para comparar a mira dele com a sua.</p>';
 
 export function barrasDeArmas(contagem, titulo = 'Kills por arma') {
   const itens = Object.entries(contagem).sort((a, b) => b[1] - a[1]);

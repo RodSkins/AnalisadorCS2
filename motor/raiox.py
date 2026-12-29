@@ -34,21 +34,21 @@ MEDIDAS = {
 }
 # o que treinar para cada medida: (minutos, exercício)
 TREINOS = {
-    "parado": [(5, "5e_aimhub com bots parados: ande de lado, toque a tecla contrária e só então dê 1 tiro. Se errar, estava andando."),
+    "parado": [(5, "5e_aimhub com bots parados: ande de lado, toque a tecla contrária e só então dê 1 tiro. Se errar, é provável que ainda estivesse andando."),
                (3, "Mata-mata só com AK ou M4: proibido atirar com a tecla de andar apertada.")],
     "inicio": [(5, "5e_aimhub: rajadas de 3 balas na cabeça, a 15–20 m, soltando o botão entre elas."),
                (3, "Mata-mata só com toques de 1 a 3 balas.")],
     "recuo": [(5, "Mapa de recuo ou parede: 10 balas de AK e 10 de M4 num ponto só, 10 vezes cada."),
               (3, "5e_aimhub: rajadas de 7 a 10 balas em bots a até 15 m. Mais longe que isso, solte e recomece.")],
-    "mira": [(5, "Mapa vazio que você mais joga: ande pelas entradas com a mira na altura da cabeça, já no canto que vai abrir."),
+    "mira": [(5, "No mapa que você mais joga, vazio: ande pelas entradas com a mira na altura da cabeça, já no canto que vai abrir."),
              (3, "Mapa de prefire: pare a mira no canto antes de aparecer, sem corrigir depois.")],
-    "reacao": [(4, "5e_aimhub, modo de reação: bots surgindo, 1 tiro por bot."),
+    "reacao": [(4, "5e_aimhub, modo de reação: dê 1 tiro só em cada bot que surgir."),
                (4, "Mata-mata segurando um ângulo só, de rifle, sem sair do lugar.")],
     "hs": [(5, "Mata-mata só headshot, de AK ou USP."), (3, "5e_aimhub: 50 bots só na cabeça, sem pressa.")],
     "gratis": [(3, "Antes de jogar: reveja no replay 2D as suas 3 últimas mortes de graça."),
                (5, "Mata-mata: depois de cada kill, volte para trás de algo antes de recarregar.")],
-    "troca": [(3, "Reveja no replay 2D as trocas que faltaram: onde você estava quando o companheiro caiu?"),
-              (5, "Mata-mata: mire sempre onde alguém acabou de morrer, para acostumar a chegar no lugar da troca.")],
+    "troca": [(3, "Reveja no replay 2D as mortes que você não vingou: onde você estava quando o companheiro caiu?"),
+              (5, "Mata-mata: mire sempre onde alguém acabou de morrer, para se acostumar a vingar rápido.")],
     "granadas": [(8, "Mapa vazio com sv_cheats 1 e sv_grenade_trajectory_prac_pipreview 1: 2 smokes, 2 flashes e 1 molotov do mapa que você mais joga.")],
 }
 
@@ -233,7 +233,7 @@ def _compras(p, x, rounds, lados, valores, compras, jogador):
             if do_time < 1800 and valor >= 2500 and not guardou:
                 erro, texto = "forcou", f"Comprou {_grana(valor)} com o time em eco ({_grana(do_time)})"
             elif do_time >= 3500 and valor < 2000 and sobra >= 2500:
-                erro, texto = "faltou", f"Jogou com {_grana(valor)} e {_grana(sobra)} guardados, com o time comprado"
+                erro, texto = "faltou", f"Jogou com só {_grana(valor)} em equipamento e {_grana(sobra)} guardados, com o time todo armado"
             elif ganhou_dois and gasto is not None and gasto >= 2700:
                 erro, texto = "bonus", f"Gastou {_grana(gasto)} no round bônus, em vez de seguir com a arma que já tinha"
             elif FORTES & set(itens) and not colete and sobra >= 650:

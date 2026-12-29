@@ -28,20 +28,20 @@ export function mapas(opcoes, dados, escolhidos) {
     esc(nomeMapa(x.mapa))}</b><small>${x.partidas ? plural(x.partidas, 'partida') : 'sem partidas'}</small></button>`).join('');
   const visiveis = opcoes.colegas.filter((c, i) => i < NA_FRENTE || escolhidos.has(c.sid)), resto = opcoes.colegas.filter(c => !visiveis.includes(c));
   const cheio = escolhidos.size >= 4;
-  const semColegas = opcoes.so_amigos ? '<h2>Com quem você vai jogar?</h2><p class="nota">Nenhum amigo da sua lista da Steam tem partidas neste aplicativo. Peça as demos dele e coloque na pasta das demos.</p>' : '';
+  const semColegas = opcoes.so_amigos ? '<h2>Com quem você vai jogar?</h2><p class="nota">Nenhum amigo da sua lista da Steam tem partidas neste aplicativo. Peça a um amigo as demos das partidas dele e coloque os arquivos na pasta das demos.</p>' : '';
   const colegas = opcoes.colegas.length ? `<h2>Com quem você vai jogar?</h2><div class="colegas">${visiveis.map(c =>
     `<button data-colega="${c.sid}" aria-pressed="${escolhidos.has(c.sid)}"${cheio && !escolhidos.has(c.sid) ? ' disabled' : ''}>${escolhidos.has(c.sid) ? '✓ ' : ''}${esc(c.nome)}<small>${
       c.juntos ? `${c.juntos}x com você` : plural(c.partidas, 'partida')}</small></button>`).join('')}${resto.length && !cheio
-    ? `<select data-outro-colega aria-label="Outro colega"><option value="">Outro colega...</option>${resto.map(c => `<option value="${c.sid}">${esc(c.nome)}</option>`).join('')}</select>` : ''}</div>
-    <p class="nota">${opcoes.so_amigos ? 'Aparecem os amigos da sua lista da Steam que têm partidas neste aplicativo.' : 'Não achei sua lista de amigos da Steam neste computador, então aparecem todos os que jogaram com você.'} Para ter o histórico de outro, ou mais partidas de um deles, peça as demos e coloque na pasta das demos.</p>` : semColegas;
+    ? `<select data-outro-colega aria-label="Outro jogador"><option value="">Outro jogador...</option>${resto.map(c => `<option value="${c.sid}">${esc(c.nome)}</option>`).join('')}</select>` : ''}</div>
+    <p class="nota">${opcoes.so_amigos ? 'Aparecem os amigos da sua lista da Steam que têm partidas neste aplicativo.' : 'Não achei sua lista de amigos da Steam neste computador, então aparecem todos os que jogaram com você.'} Para incluir outro jogador, ou mais partidas de quem já aparece, peça as demos a essa pessoa e coloque os arquivos na pasta das demos.</p>` : semColegas;
   const [tr, ct] = dados.gerais;
   const plano = dados.jogadores.length > 1 ? `<h2>Plano para este jogo</h2>${falas(dados.plano) || '<p class="nota">Ainda não há partidas suficientes para comparar vocês.</p>'}` : '';
   const semNada = !dados.jogadores.length ? '<div class="dica">Abra uma partida e defina seu jogador padrão para ver as dicas do seu histórico.</div>' : '';
   const eu = dados.jogadores[0], parte = d => n(d.rounds ? 100 * d.vencidos / d.rounds : null, 0, '%');
   const imagem = capa(dados.mapa, { nivel: 2, alto: `<span class="nomes">${dados.jogadores.map(j => `<span>${esc(j.nome)}</span>`).join('')}</span>`,
-    titulo: eu && !eu.partidas ? '<p>Você ainda não tem partidas aqui neste computador.</p>' : '',
+    titulo: eu && !eu.partidas ? '<p>Você ainda não tem partidas deste mapa neste computador.</p>' : '',
     itens: eu?.partidas ? [['Partidas', eu.partidas], ['Vitórias', n(100 * eu.vitorias / eu.partidas, 0, '%')], ['Rounds de TR', parte(eu.lados[0])], ['Rounds de CT', parte(eu.lados[1])]] : [] });
-  return `${cabecalho('Mapas', 'Diga o mapa e com quem vai jogar. As dicas saem do histórico de cada um.')}<div class="escolha-mapa" role="group" aria-label="Mapa">${botoes}</div>${imagem}${colegas}
+  return `${cabecalho('Mapas', 'Escolha o mapa e quem vai jogar com você. As dicas saem do histórico de cada jogador.')}<div class="escolha-mapa" role="group" aria-label="Mapa">${botoes}</div>${imagem}${colegas}
     ${plano}${semNada}${dados.jogadores.length ? `<h2>${dados.jogadores.length > 1 ? 'Cada jogador' : 'Seu histórico'}</h2>${dados.jogadores.map(j => jogador(j, dados.mapa)).join('')}` : ''}
     ${tr.length ? `<h2>O básico do mapa</h2><div class="colunas"><div><h3 style="color:var(--tr)">De TR</h3>${falas(tr.map(x => ['', x]))}</div><div><h3 style="color:var(--ct)">De CT</h3>${falas(ct.map(x => ['', x]))}</div></div>` : ''}`;
 }

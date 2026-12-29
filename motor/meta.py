@@ -13,7 +13,7 @@ DESISTIR = 21    # ...ou depois destes dias, mesmo sem elas
 # fora do Raio-X: (nome, unidade, casas, menor é melhor, amostras para valer)
 OUTRAS = {
     "lado:2": ("Rating de TR", "", 2, False, 24), "lado:3": ("Rating de CT", "", 2, False, 24),
-    "abertura": ("Duelos de abertura vencidos", "%", 0, False, 10), "compras": ("Compras para rever", "%", 0, True, 40),
+    "abertura": ("Primeiros duelos vencidos", "%", 0, False, 10), "compras": ("Compras para rever", "%", 0, True, 40),
 }
 _trava = threading.Lock()
 

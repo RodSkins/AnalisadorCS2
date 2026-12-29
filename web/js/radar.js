@@ -41,7 +41,7 @@ export async function recorte(tela, p, duelos) {
 
 // ---- aba Mapa
 
-const FAIXAS = [['De perto', 0, 10], ['Média distância', 10, 20], ['De longe', 20, Infinity]];
+const FAIXAS = [['De perto', 0, 10], ['A média distância', 10, 20], ['De longe', 20, Infinity]];
 const filtros = { escopo: 'mapa', lado: 0, ver: 'tudo', bomba: 'tudo', compra: '' };  // valem enquanto o app está aberto
 const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
 const conta = lista => { const k = lista.filter(d => d.matou).length; return [k, lista.length - k]; };
@@ -61,14 +61,14 @@ function leitura(duelos, zonas) {
   const pior = zonas.filter(z => z.m >= 3 && z.saldo < 0).sort((a, b) => a.saldo - b.saldo)[0], melhor = zonas.filter(z => z.k >= 3 && z.saldo > 0).sort((a, b) => b.saldo - a.saldo)[0];
   if (pior) {
     const de = Object.entries(Object.groupBy(pior.lista.filter(d => !d.matou && d.lugar_rival), d => d.lugar_rival)).sort((a, b) => b[1].length - a[1].length)[0];
-    saida.push(['ruim', `Pior lugar: ${lugar(pior.nome)}, ${qtd(pior.k, 'kill')} e ${qtd(pior.m, 'morte')}.${de && de[1].length > 1 ? ` Em ${de[1].length} delas o tiro veio deste ponto: ${lugar(de[0])}.` : ''}`]);
+    saida.push(['ruim', `Pior lugar: ${lugar(pior.nome)}, ${qtd(pior.k, 'kill')} e ${qtd(pior.m, 'morte')}.${de && de[1].length > 1 ? ` Em ${de[1].length} dessas mortes, o tiro veio ${de[0] === pior.nome ? 'desse mesmo lugar' : `deste ponto: ${lugar(de[0])}`}.` : ''}`]);
   }
   if (melhor) saida.push(['bom', `Melhor lugar: ${lugar(melhor.nome)}, ${qtd(melhor.k, 'kill')} e ${qtd(melhor.m, 'morte')}.`]);
   const porFaixa = FAIXAS.map(([nome, de, ate]) => [nome, ...conta(duelos.filter(d => { const m = metros(d.pos, d.pos_rival); return m !== null && m >= de && m < ate; }))]).filter(f => f[1] + f[2] >= 5);
   const fraca = porFaixa.sort((a, b) => a[1] / (a[1] + a[2]) - b[1] / (b[1] + b[2]))[0];
-  if (fraca && K + M && fraca[1] / (fraca[1] + fraca[2]) < K / (K + M) - .1) saida.push(['ruim', `${fraca[0]} você ganha só ${fraca[1]} de ${fraca[1] + fraca[2]} duelos, contra ${pct(K, K + M)}% no total.`]);
+  if (fraca && K + M && fraca[1] / (fraca[1] + fraca[2]) < K / (K + M) - .1) saida.push(['ruim', `${fraca[0]}, você ganha só ${fraca[1]} de ${fraca[1] + fraca[2]} duelos, contra ${pct(K, K + M)}% no total.`]);
   const sozinho = mortes.filter(d => !d.troca).length;
-  if (M >= 5) saida.push([sozinho / M > .8 ? 'ruim' : '', `${sozinho} de ${M} mortes ficaram sem troca: ninguém matou seu assassino em até 5 s.`]);
+  if (M >= 5) saida.push([sozinho / M > .8 ? 'ruim' : '', `${sozinho} de ${M} mortes não foram vingadas: ninguém matou o assassino em até 5 s.`]);
   const arma = Object.entries(Object.groupBy(mortes, d => d.arma)).sort((a, b) => b[1].length - a[1].length)[0];
   if (arma && arma[1].length >= 4 && interno(arma[0]) === 'awp') saida.push(['ruim', `A AWP foi a arma que mais matou você: ${arma[1].length} de ${M}. Não repita o mesmo ângulo contra ela.`]);
   return saida;
@@ -84,7 +84,7 @@ export async function montarMapa(raiz, { p, eu, id }) {
   const partidas = new Set(todos.map(d => d.demo)).size, opcao = (grupo, valor, texto) => `<label><input type="radio" name="${grupo}" value="${valor}"${String(filtros[grupo]) === String(valor) ? ' checked' : ''}> ${texto}</label>`;
   raiz.innerHTML = `<div class="filtros"><div class="modos" role="group" aria-label="Partidas">${opcao('escopo', 'partida', 'Esta partida')}${opcao('escopo', 'mapa', `Todas neste mapa (${partidas})`)}</div>
       <div class="modos" role="group" aria-label="Lado">${opcao('lado', 0, 'TR e CT')}${opcao('lado', 2, 'TR')}${opcao('lado', 3, 'CT')}</div>
-      <div class="modos" role="group" aria-label="Mostrar">${opcao('ver', 'tudo', 'Tudo')}${opcao('ver', 'kills', 'Onde matei')}${opcao('ver', 'mortes', 'Onde morri')}</div>
+      <div class="modos" role="group" aria-label="Mostrar">${opcao('ver', 'tudo', 'Tudo')}${opcao('ver', 'kills', 'Suas kills')}${opcao('ver', 'mortes', 'Suas mortes')}</div>
       <div class="modos" role="group" aria-label="Bomba">${opcao('bomba', 'tudo', 'Round todo')}${opcao('bomba', 'antes', 'Antes da C4')}${opcao('bomba', 'depois', 'C4 plantada')}</div>
       <label class="campo">Compra do round<select name="compra">${[['', 'Todas'], ['Pistol', 'Pistola'], ['Eco', 'Eco'], ['Forçado', 'Forçada'], ['Completa', 'Completa']].map(([k, nome]) =>
     `<option value="${k}"${k === filtros.compra ? ' selected' : ''}>${nome}</option>`).join('')}</select></label></div>
@@ -124,14 +124,14 @@ export async function montarMapa(raiz, { p, eu, id }) {
     const z = zonas.find(x => x.nome === escolhida), total = zonas.reduce((s, x) => s + x.lista.length, 0);
     if (!z) {
       e.lista.innerHTML = zonas.length ? `<h3>Seus duelos por lugar</h3>${zonas.map(x => `<button class="zona" data-zona="${esc(x.nome)}"><b>${esc(lugar(x.nome))}</b><span><b class="bom">${x.k}</b> – <b class="ruim">${x.m}</b></span>
-        <div class="divisao"><i style="width:${pct(x.k, x.lista.length)}%"></i></div><small>${[total > 4 && `${pct(x.lista.length, total)}% dos seus duelos`, x.primeiras && `${x.primeiras}x primeira morte do round`, x.m && `mortes trocadas: ${x.trocadas} de ${x.m}`].filter(Boolean).join(' · ')}</small></button>`).join('')}
+        <div class="divisao"><i style="width:${pct(x.k, x.lista.length)}%"></i></div><small>${[total > 4 && `${pct(x.lista.length, total)}% dos seus duelos`, x.primeiras && `primeira morte do round: ${x.primeiras}x`, x.m && `mortes vingadas: ${x.trocadas} de ${x.m}`].filter(Boolean).join(' · ')}</small></button>`).join('')}
         <p class="nota">Lugar onde você estava em cada duelo: kills – mortes. Clique para ver um por um.</p>` : '<p class="nota">Nenhum duelo com esses filtros.</p>';
       return;
     }
     e.lista.innerHTML = `<button data-zona="">← Todos os lugares</button><h3 style="margin-top:12px">${esc(lugar(z.nome))} · <span class="bom">${z.k}</span> – <span class="ruim">${z.m}</span></h3>${
       z.lista.toSorted((a, b) => b.data - a.data || a.round - b.round || a.seg - b.seg).map(d => { const m = metros(d.pos, d.pos_rival); return `<div class="duelo-linha ${d.matou ? 'bom' : 'ruim'}">
         <span><b>${d.matou ? 'Matou' : 'Morreu para'} ${esc(d.rival)}</b> ${imagem(interno(d.arma), d.arma)}${d.hs ? imagem('headshot', 'headshot') : ''}<small>${d.demo === id ? '' : `${dataHora(d.data).slice(0, 5)} · `}Round ${d.round + 1}, ${relogio(d.seg)}${
-        d.lugar_rival ? ` · ele em ${esc(lugar(d.lugar_rival))}` : ''}${m === null ? '' : ` · ${Math.round(m)} m`}${d.abertura ? ' · abertura' : ''}${!d.matou && d.troca ? ' · trocada' : ''}</small></span>
+        d.lugar_rival ? ` · adversário em ${esc(lugar(d.lugar_rival))}` : ''}${m === null ? '' : ` · ${Math.round(m)} m`}${d.abertura ? ' · primeiro duelo do round' : ''}${!d.matou && d.troca ? ' · morte vingada' : ''}</small></span>
         ${d.demo === id ? `<button data-replay="${d.round}" data-seg="${d.seg}" title="Ver no replay 2D" aria-label="Ver no replay 2D">▶</button>` : ''}</div>`; }).join('')}`;
   }
   function filtrar() {

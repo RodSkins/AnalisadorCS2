@@ -47,7 +47,7 @@ function chegada(g) {
   const c = g.chegada;
   if (!c || c.q < MEDIDAS_MINIMAS) return '';
   const barra = (nome, q, passou, faltou, erro) => {
-    const partes = [['falta', 'faltou', faltou], ['certo', 'chegou', q - passou - faltou], ['passa', 'passou', passou]];
+    const partes = [['falta', 'parou antes', faltou], ['certo', 'chegou', q - passou - faltou], ['passa', 'passou', passou]];
     return `<div class="chegada"><div class="entre"><span>${nome}</span><small>${qtd(q, 'giro')} · erro de ${n(erro, 1, '°')}</small></div>
       <div class="partes" role="img" aria-label="${partes.map(([, r, v]) => `${r} ${v}`).join(', ')}">${partes.map(([classe, r, v]) =>
       v ? `<i class="${classe}" style="flex:${v}" title="${r}: ${v} de ${q}">${100 * v / q >= 12 ? pc(100 * v / q) : ''}</i>` : '').join('')}</div></div>`;
@@ -56,18 +56,18 @@ function chegada(g) {
   const [tipo, fala] = f + p <= .4 ? ['bom', 'Na maioria das vezes seu primeiro movimento já para na cabeça.']
     : f >= .5 && f >= 2 * p ? ['', 'Seu primeiro movimento costuma parar antes da cabeça. Se isso se repetir em outros treinos, vale testar uma sensibilidade um pouco maior.']
       : p >= .5 && p >= 2 * f ? ['', 'Seu primeiro movimento costuma passar da cabeça. Se isso se repetir em outros treinos, vale testar uma sensibilidade um pouco menor.']
-        : ['', 'Ora falta, ora passa. Isso é constância, não sensibilidade: repita o mesmo giro mais devagar antes de pensar em mudar.'];
-  return `<h2>A mira passa ou falta?</h2><div class="fala ${tipo}">${fala}</div><div class="cx">
+        : ['', 'Às vezes a mira para antes da cabeça, às vezes passa. O que falta é constância, não outra sensibilidade: repita o mesmo giro mais devagar antes de pensar em mudar.'];
+  return `<h2>A mira para antes da cabeça ou passa dela?</h2><div class="fala ${tipo}">${fala}</div><div class="cx">
     ${barra('<b>Todos os giros</b>', c.q, c.passou, c.faltou, c.erro)}${c.giros.length > 1 ? c.giros.map(x => barra(...x)).join('') : ''}
-    <div class="chaves"><span style="--c:var(--adversario)">Faltou</span><span style="--c:var(--bom)">Chegou (até 0,5°)</span><span style="--c:var(--destaque)">Passou</span></div>
-    <p class="nota">Do fim do primeiro movimento até o tiro certo, você leva ${n(c.correcao_ms)} ms.</p>
-    ${explica('A gravação não traz a posição do bot, então o ponto do headshot vale como a cabeça, e o app vê onde seu primeiro movimento parou em relação a ele. Só entram headshots dados parado ou devagar, com giro de 3° ou mais. Tiros errados ficam de fora: neles não dá para saber onde estava a cabeça.')}</div>`;
+    <div class="chaves"><span style="--c:var(--adversario)">Parou antes</span><span style="--c:var(--bom)">Chegou (até 0,5°)</span><span style="--c:var(--destaque)">Passou</span></div>
+    <p class="nota">Do fim do primeiro movimento até o tiro certo, você leva ${n(c.correcao_ms)} ms para corrigir a mira.</p>
+    ${explica('A gravação não traz a posição do bot, então o ponto do headshot vale como a cabeça, e o app vê onde seu primeiro movimento parou em relação a esse ponto. Só entram headshots em que você estava parado ou devagar, com giro de 3° ou mais. Tiros errados ficam de fora: neles não dá para saber onde estava a cabeça.')}</div>`;
 }
 
 /** Uma barra de acerto para cada jeito de se mover na hora do tiro. */
 const porMovimento = g => g.movimentos.length ? `<h2>Acerto conforme o movimento</h2><div class="cx">${g.movimentos.map(([nome, q, , acerto]) =>
   medidor(rotulo(nome), acerto, qtd(q, 'tiro'))).join('')}
-  <p class="nota">Quantos dos primeiros tiros acertaram, conforme você se movia.</p></div>` : '';
+  <p class="nota">Acerto do primeiro tiro de cada rajada, conforme você se movia na hora.</p></div>` : '';
 
 function detalhes(g) {
   const bloco = (titulo, cabecalho, linhas, nota = '') => linhas.length > 1 ? `<div class="cx"><h3>${titulo}</h3>${tabela(cabecalho, linhas)}${nota && explica(nota)}</div>` : '';

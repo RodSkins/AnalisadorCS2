@@ -47,7 +47,7 @@ class Meta(unittest.TestCase):
         self.jogar((.9, 12), (.9, 12), (.9, 12))
         proxima = {**TR, "chave": "abertura", "antes": 40, "alvo": 50}
         d = self.ver(proxima)
-        self.assertEqual((d["anterior"]["agora"], d["anterior"]["estado"], d["atual"]["nome"]), ("0,90", "melhor", "Duelos de abertura vencidos"))
+        self.assertEqual((d["anterior"]["agora"], d["anterior"]["estado"], d["atual"]["nome"]), ("0,90", "melhor", "Primeiros duelos vencidos"))
 
     def test_desiste_sem_partidas(self):
         self.ver()

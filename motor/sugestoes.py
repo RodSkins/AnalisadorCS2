@@ -18,7 +18,7 @@ TITULOS = {
 }
 DE_MIRA = {"parado", "inicio", "recuo", "mira", "reacao", "hs"}
 MOTIVOS = {
-    "sozinho": ("longe dos companheiros e sem troca", "Antes de avançar, olhe o radar: se ninguém estiver perto, espere ou volte."),
+    "sozinho": ("longe dos companheiros, sem ninguém vingar", "Antes de avançar, olhe o radar: se ninguém estiver perto, espere ou volte."),
     "granada": ("com granada na mão", "Jogue a granada antes de chegar ao ângulo e troque para a arma ainda protegido."),
     "recarga": ("recarregando", "Recarregue só depois de voltar para trás de algo; com mais de 10 balas, espere."),
 }
@@ -95,7 +95,7 @@ def _do_jogo(partidas, vantagem_ct):
         sobra = notas[3] - notas[2] - vantagem_ct
         pior, melhor = (2, 3) if sobra > 0 else (3, 2)
         yield {"peso": abs(sobra) / .3, "mede": (f"lado:{pior}", notas[pior], notas[pior] + abs(sobra)), "titulo": f"Equilibre seu lado {dicas.LADOS[pior]}",
-               "porque": f"Seu rating é {_n(notas[pior], 2)} de {dicas.LADOS[pior]} e {_n(notas[melhor], 2)} de {dicas.LADOS[melhor]}, diferença fora do comum nas suas partidas.",
+               "porque": f"Seu rating é {_n(notas[pior], 2)} de {dicas.LADOS[pior]} e {_n(notas[melhor], 2)} de {dicas.LADOS[melhor]}, uma diferença maior que a normal entre os dois lados.",
                "fazer": ["De TR, entre junto com um companheiro e jogue flash ou smoke antes do primeiro contato.",
                          "Reveja no replay 2D os rounds de TR em que você morreu primeiro."] if pior == 2 else
                         ["De CT, atrase com granadas e recue vivo em vez de disputar sozinho.",
@@ -109,11 +109,11 @@ def _do_jogo(partidas, vantagem_ct):
         yield {"peso": (m - k) / (m + k) ** .5 / 2, "titulo": f"Mude o jeito de jogar: {dicas.lugar(pior[1])} na {mapa}",
                "porque": f"É onde você mais perde: {dicas._s(k, 'kill')} e {m} mortes, {'todas' if vezes == m else f'{vezes} delas'} de {dicas.LADOS.get(lado, '?')}.",
                "fazer": ["Entre depois de uma flash ou smoke, ou chegue por outro lado." if lado == 2 else "Segure de outro ângulo, com um companheiro que possa vingar.",
-                         "Veja no mapa de onde vieram as mortes e qual ângulo se repete."], "ir": f"mapas:{pior[0]}"}
+                         "Veja no mapa de onde vieram os tiros e qual ângulo se repete."], "ir": f"mapas:{pior[0]}"}
     aberturas = [d["matou"] for _, d in duelos if d["abertura"]]
     if len(aberturas) >= 20 and (taxa := 100 * sum(aberturas) / len(aberturas)) < 50:
         yield {"peso": (50 - taxa) / 10, "mede": ("abertura", taxa, 50), "titulo": "Escolha melhor o primeiro duelo",
-               "porque": f"Você venceu {sum(aberturas)} dos {len(aberturas)} duelos que abriram o round ({_n(taxa)}%).",
+               "porque": f"Você venceu {sum(aberturas)} dos {len(aberturas)} primeiros duelos do round que disputou ({_n(taxa)}%).",
                "fazer": ["Só dispute o primeiro contato com flash de um companheiro ou de um ângulo em que dê para recuar."], "ir": ""}
 
 
@@ -150,7 +150,7 @@ def montar(analises, sid):
     candidatas, fortes = [], []
     for k, peso, meu, deles, quem in _das_medidas(r, minhas, analises, sid):
         titulo, aba, forte = TITULOS[k]
-        porque = f"{raiox.MEDIDAS[k][0]}: você tem {_medida(k, meu)}; {quem}, {_medida(k, deles)}."
+        porque = f"{raiox.MEDIDAS[k][0]}: você tem {_medida(k, meu)}; {quem} têm {_medida(k, deles)}."
         fazer = [f"{texto} ({minutos} min)" for minutos, texto in raiox.TREINOS[k]]
         if k == "gratis":
             motivo, quantas, total = _das_mortes(minhas)

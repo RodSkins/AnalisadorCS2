@@ -1,5 +1,5 @@
 // Tela Raio-X: o que custa duelos, granadas e dinheiro, e o que treinar. Os números vêm prontos de motor/raiox.py.
-import { cor, dataHora, esc, lugar, nomeMapa, relogio } from './util.js';
+import { cor, dataHora, esc, lugar, nomeMapa, qtd, relogio } from './util.js';
 import { cabecalho, cartoes, explica, faixa, linhaDoTempo, medidor, premier, tabela, variacao } from './blocos.js';
 import { guardarMedidas, medida as grande, nota as avaliar, rotulo, selo } from './termos.js';
 import { silhueta } from './armas.js';
@@ -23,7 +23,7 @@ const POUCO = 'Ainda há poucos lances medidos para uma conclusão.';
 const ver = (r, x, round, seg) => `<button data-abrir="${esc(r.sel[x.partida].id)}" data-round-de="${round}" data-seg-de="${seg}" title="Ver no replay 2D" aria-label="Ver no replay 2D">▶ Rever</button>`;
 const quando = (r, x, round, seg) => `${r.sel.length > 1 ? `${esc(nomeMapa(r.sel[x.partida].mapa))} ${dataHora(r.sel[x.partida].quando).slice(0, 5)} · ` : ''}Round ${round + 1}, ${relogio(seg)}`;
 const linha = (r, x, round, seg, titulo, detalhe, classe = 'ruim') => `<div class="duelo-linha ${classe}"><span><b>${titulo}</b><small>${quando(r, x, round, seg)}${detalhe && ` · ${detalhe}`}</small></span>${ver(r, x, round, seg)}</div>`;
-const lista = (titulo, itens, limite = 6) => itens.length ? `<div class="cx"><h3>${titulo}</h3>${itens.slice(0, limite).join('')}${itens.length > limite ? nota(`E mais ${itens.length - limite}. Escolha uma partida só, no alto, para ver menos de cada vez.`) : ''}</div>` : '';
+const lista = (titulo, itens, limite = 6) => itens.length ? `<div class="cx"><h3>${titulo}</h3>${itens.slice(0, limite).join('')}${itens.length > limite ? nota(`Há mais ${itens.length - limite} fora desta lista. Para ver menos de cada vez, escolha uma partida só, no alto da tela.`) : ''}</div>` : '';
 
 function evolucao(r, ...chaves) {
   return chaves.map(k => {
@@ -47,7 +47,7 @@ function resumo(r) {
     [1, 'Tiro Parado', n(andando === null ? null : 100 - andando, 0, '%'), 'dos duelos com o primeiro tiro parado', avaliar('parado', andando === null ? null : 100 - andando)],
     [1, 'Controle do Spray', medida(medidas.inicio, medidas.inicio.valor), 'de acerto nas 3 primeiras balas', ''],
     [1, 'Mira Pronta', n(mirar, 1, '°'), 'da mira até a cabeça; menos é melhor', avaliar('mira', mirar)],
-    [2, 'Morte de Graça', n(gratis, 0, '%'), 'das mortes davam para evitar', avaliar('gratis', gratis)],
+    [2, 'Morte de Graça', n(gratis, 0, '%'), 'das suas mortes eram evitáveis', avaliar('gratis', gratis)],
     [2, 'Vingança Rápida', n(pct(t.filter(x => x.d.segundos !== null && x.d.segundos <= 3).length, t.length), 0, '%'), 'dos companheiros vingados em 3 s', ''],
     [2, 'Bolso Inteligente', b.length ? n(erros) : '–', `compra${erros === 1 ? '' : 's'} para rever em ${b.length} rounds`, b.length ? erros ? 'medio' : 'bom' : ''],
     [3, 'Granada Perdida', n(perdidas, 0, '%'), 'das granadas não renderam', avaliar('perdida', perdidas)],
@@ -63,7 +63,7 @@ function degrau(r) {
   if (!m) return resumo(r) + fala('', 'A pontuação Premier vem dentro da demo. Ela aparece aqui assim que uma partida Premier for lida.');
   const { pontuacao: p } = r, ultima = p.at(-1), mudou = ultima.depois !== null && ultima.antes ? ultima.depois - ultima.antes : null;
   const cartao = `<div class="cx"><div class="entre"><h3>Sua pontuação Premier</h3><span class="rot">${ultima.vitorias} vitórias no Premier</span></div>
-    <div class="entre degrau"><span>${premier(m.pontos, true)}${mudou === null ? '' : `<span>${variacao(mudou)} na última</span>`}</span><span>Faltam <b>${n(m.falta)}</b> para a faixa de ${premier(m.base)}</span></div>
+    <div class="entre degrau"><span>${premier(m.pontos, true)}${mudou === null ? '' : `<span>${variacao(mudou)} na última</span>`}</span><span>${m.falta === 1 ? 'Falta' : 'Faltam'} <b>${n(m.falta)}</b> ${m.falta === 1 ? 'ponto' : 'pontos'} para a faixa de ${premier(m.base)}</span></div>
     <div class="trilho"><i style="width:${100 * (m.pontos - m.base + 5000) / 5000}%"></i></div></div>`;
   const grafico = p.length > 1 ? linhaDoTempo('Pontuação depois de cada partida', p.map(x => `${dataHora(x.quando).slice(0, 5)} ${nomeMapa(x.mapa)}`), p.map(x => x.depois ?? x.antes)) : '';
   const linhas = m.linhas.toSorted((a, b) => b.atraso - a.atraso).map(l => {
@@ -95,7 +95,7 @@ function tiroParado(r) {
     ${evolucao(r, 'parado') || lista('Duelos perdidos atirando em movimento', perdidos(r, andando))}</div>${evolucao(r, 'parado') ? lista('Duelos perdidos atirando em movimento', perdidos(r, andando)) : ''}`;
 }
 const perdidos = (r, andando) => andando.filter(x => x.d[6] === false).sort((a, b) => b.d[2] / b.d[3] - a.d[2] / a.d[3])
-  .map(x => linha(r, x, x.d[0], x.d[1], `${n(x.d[2] / x.d[3], 1)}x acima do limite`, `${silhueta(x.d[4])}${x.d[5] === null ? '' : ` · ${Math.round(x.d[5])} m`}`));
+  .map(x => linha(r, x, x.d[0], x.d[1], `${n(x.d[2] / x.d[3], 1)}x o limite de velocidade`, `${silhueta(x.d[4])}${x.d[5] === null ? '' : ` · ${Math.round(x.d[5])} m`}`));
 
 function spray(r) {
   const distancias = [['Até 10 m', 0, 10], ['10 a 20 m', 10, 20], ['Mais de 20 m', 20, Infinity]], partes = [['Balas 1 a 3', 0, 3], ['Balas 4 a 10', 3, 10], ['Da 11ª em diante', 10, 99]];
@@ -103,8 +103,8 @@ function spray(r) {
   if (total(r.rajadas, 0, 99)[1] < 30) return fala('', POUCO);
   const longe = r.rajadas.filter(x => x.d[1] > 20), presas = longe.filter(x => x.d[2].length > 10), [a, b] = total(r.rajadas, 0, 3), [c, d] = total(r.rajadas, 3, 10), falas = [];
   if (longe.length >= 8) falas.push(pct(presas.length, longe.length) >= 20
-    ? fala('ruim', `De longe você segura o dedo: em ${presas.length} de ${longe.length} rajadas a mais de 20 m passou de 10 balas. Solte na 3ª ou 4ª e recomece.`)
-    : fala('bom', `De longe você solta o gatilho: só ${presas.length} de ${longe.length} rajadas a mais de 20 m ${presas.length === 1 ? 'passou' : 'passaram'} de 10 balas.`));
+    ? fala('ruim', `De longe você segura o botão por tempo demais: em ${presas.length} de ${longe.length} rajadas a mais de 20 m você passou de 10 balas. Solte na 3ª ou 4ª bala e recomece.`)
+    : fala('bom', `De longe você solta o botão na hora certa: ${presas.length ? `só ${presas.length} de ${longe.length} rajadas a mais de 20 m ${presas.length === 1 ? 'passou' : 'passaram'}` : `nenhuma das ${longe.length} rajadas a mais de 20 m passou`} de 10 balas.`));
   if (b >= 40 && d >= 40) falas.push(c / d < a / b * .6
     ? fala('ruim', `O problema está no recuo: o acerto cai de ${pct(a, b)}% nas 3 primeiras balas para ${pct(c, d)}% da 4ª à 10ª.`)
     : a / b < .3 ? fala('ruim', `O problema está no começo: só ${pct(a, b)}% das 3 primeiras balas acertam. Ajuste a mira antes de apertar.`)
@@ -125,7 +125,7 @@ function miraPronta(r) {
   if (lado.length / c.length >= .2) falas.push(fala('ruim', `Em ${pct(lado.length, c.length)}% dos contatos o adversário apareceu a mais de 10° para o lado: a mira não estava no canto certo.`));
   const zonas = Object.values(Object.groupBy(c.filter(x => x.d[7]), x => `${r.sel[x.partida].mapa}|${x.d[7]}`)).filter(l => l.length >= 3)
     .map(l => ({ mapa: r.sel[l[0].partida].mapa, nome: l[0].d[7], q: l.length, erro: mediana(l.map(x => erroDe(x.d))), altura: mediana(l.map(x => x.d[5])), lado: mediana(l.map(x => Math.abs(x.d[4]))) })).sort((a, b) => b.erro - a.erro);
-  return `<div class="cx">${grande('mira', r.medidas.mira.valor, 'da sua mira até a cabeça do adversário, 0,2 s antes de você o ver')}</div>
+  return `<div class="cx">${grande('mira', r.medidas.mira.valor, 'da sua mira até a cabeça do adversário, 0,2 s antes de você vê-lo')}</div>
     ${cartoes([['Mira baixa', `${pct(chao.length, c.length)}%`], ['Mira alta', `${pct(alto.length, c.length)}%`],
     ['Longe do canto', `${pct(lado.length, c.length)}%`], ['Até o primeiro tiro', medida(r.medidas.reacao, r.medidas.reacao.valor)]])}
     ${falas.join('') || fala('bom', 'Altura e lado da mira estão bons na maioria dos contatos.')}
@@ -134,18 +134,18 @@ function miraPronta(r) {
     <div>${zonas.length ? `<h3>Onde a mira chega pior</h3>${zonas.slice(0, 8).map(z => `<div class="zona parada"><b>${esc(lugar(z.nome))}</b><b>${n(z.erro, 1, '°')}</b><small>${esc(nomeMapa(z.mapa))} · ${z.q} contatos · ${
       z.lado > 4 ? 'longe do canto' : z.altura > 2 ? 'mira baixa' : z.altura < -2 ? 'mira alta' : 'o erro varia'}</small></div>`).join('')}` : nota('Ainda não há 3 contatos no mesmo lugar.')}</div></div>
     <div class="colunas">${evolucao(r, 'mira', 'reacao')}</div>
-    ${explica('Contato visual é o instante em que o próprio jogo marca que você viu o adversário. Só entram os que apareceram perto de onde você olhava: quem surge pelas costas não conta. Tempo até o primeiro tiro inclui a mira, não só o reflexo.')}`;
+    ${explica('Contato visual é o instante em que o próprio jogo marca que você viu o adversário. Só entram adversários que apareceram perto de onde você olhava: quem surge pelas costas não conta. Tempo até o primeiro tiro inclui a mira, não só o reflexo.')}`;
 }
 
 function mira(r) {
-  return semDados(r) || `${ideia('Tiro Parado', 'Counter-strafe: o primeiro tiro de cada duelo saiu abaixo de 34% da velocidade da arma? É o ponto em que ela ainda tem a precisão de quem está parado.')}${tiroParado(r)}
+  return semDados(r) || `${ideia('Tiro Parado', 'Em quantos duelos você já estava parado no primeiro tiro. Vale como parado até 34% da velocidade máxima com a arma: até aí, ela ainda é precisa.')}${tiroParado(r)}
     ${ideia('Controle do Spray', 'Acerto conforme a posição da bala na rajada, só em duelos, com armas automáticas.')}${spray(r)}
-    ${ideia('Mira Pronta', 'Onde sua mira estava 0,2 s antes de você ver o adversário, medido até a cabeça dele.')}${miraPronta(r)}`;
+    ${ideia('Mira Pronta', 'Distância entre a sua mira e a cabeça do adversário, 0,2 s antes de você vê-lo.')}${miraPronta(r)}`;
 }
 
 // ---- 3. Decisões
 
-const MOTIVOS = { granada: 'com granada na mão', recarga: 'recarregando', sozinho: 'sem companheiro por perto e sem troca' };
+const MOTIVOS = { granada: 'com granada na mão', recarga: 'recarregando', sozinho: 'longe do time, sem ninguém vingar' };
 function mortes(r) {
   const m = r.mortes, gratis = m.filter(x => x.d.motivos.length);
   if (!m.length) return fala('', POUCO);
@@ -153,39 +153,46 @@ function mortes(r) {
   const contar = k => { const l = k === 'recarga' ? m.filter(x => r.sel[x.partida].completa) : m; return [l.filter(x => x.d.motivos.includes(k)).length, l.length]; };
   return `<div class="cx">${grande('gratis', pct(gratis.length, m.length), `das suas mortes (${gratis.length} de ${m.length}) ${gratis.length === 1 ? 'teve' : 'tiveram'} um motivo que dava para evitar`)}</div>
     <div class="colunas"><div class="cx"><h3>Por quê</h3>${Object.entries(MOTIVOS).map(([k, texto]) => barra(texto[0].toUpperCase() + texto.slice(1), ...contar(k))).join('')}
-      ${explica('Sozinho: havia companheiro vivo, mas a mais de 25 m, e ninguém matou seu assassino em 5 s. O app não enxerga paredes, então não sabe se você tinha cobertura.')}</div>
+      ${explica('Longe do time: havia companheiro vivo, mas a mais de 25 m de você, e ninguém matou o assassino em 5 s. O app não enxerga paredes, então não sabe se você tinha cobertura.')}</div>
     ${lista('Mortes de graça mais recentes', gratis.toReversed().map(x => linha(r, x, x.d.round, x.d.seg, x.d.motivos.map(k => MOTIVOS[k]).join(' e ').replace(/^./, c => c.toUpperCase()),
-      [x.d.lugar && esc(lugar(x.d.lugar)), x.d.aliado !== null && x.d.motivos.includes('sozinho') && `o mais próximo a ${x.d.aliado} m`].filter(Boolean).join(' · '))), 5)}</div>${evolucao(r, 'gratis')}`;
+      [x.d.lugar && esc(lugar(x.d.lugar)), x.d.aliado !== null && x.d.motivos.includes('sozinho') && `companheiro mais próximo a ${x.d.aliado} m`].filter(Boolean).join(' · '))), 5)}</div>${evolucao(r, 'gratis')}`;
 }
 
 function vinganca(r) {
   const t = r.trocas, feitas = t.filter(x => x.d.segundos !== null), boas = feitas.filter(x => x.d.segundos <= 3);
   if (!t.length) return fala('', POUCO);
   const faltou = t.filter(x => x.d.segundos === null).sort((a, b) => a.d.metros - b.d.metros);
-  return `${cartoes([['Companheiros que caíram perto', t.length], ['Vingados em até 3 s', `${pct(boas.length, t.length)}%`], ['Seu tempo típico', feitas.length ? n(mediana(feitas.map(x => x.d.segundos)), 1, ' s') : '–', feitas.length ? faixa(-mediana(feitas.map(x => x.d.segundos)), [-2, -3]) : '']])}
-    <div class="colunas">${lista('Trocas que faltaram, das mais próximas', faltou.map(x => linha(r, x, x.d.round, x.d.seg, `${esc(r.nomes[x.d.quem] || '?')} caiu a ${x.d.metros} m`, '')), 5)}${evolucao(r, 'troca')}</div>
-    ${explica('Conta quem morreu a até 25 m de você, vivo. Se outro companheiro vingou antes, não entra. Nem toda troca que faltou era possível: podia haver uma parede no caminho.')}`;
+  return `${cartoes([['Companheiros que caíram perto', t.length], ['Vingados em até 3 s', `${pct(boas.length, t.length)}%`], ['Seu tempo típico para vingar', feitas.length ? n(mediana(feitas.map(x => x.d.segundos)), 1, ' s') : '–', feitas.length ? faixa(-mediana(feitas.map(x => x.d.segundos)), [-2, -3]) : '']])}
+    <div class="colunas">${lista('Mortes que você não vingou, da mais próxima para a mais distante', faltou.map(x => linha(r, x, x.d.round, x.d.seg, `${esc(r.nomes[x.d.quem] || '?')} caiu a ${x.d.metros} m`, '')), 5)}${evolucao(r, 'troca')}</div>
+    ${explica('Conta os companheiros que morreram a até 25 m, com você ainda vivo. Se outro companheiro vingou antes, a morte não entra. Nem sempre dava para vingar: podia haver uma parede no caminho.')}`;
 }
 
 function bolso(r) {
   const c = r.compras, erros = c.filter(x => x.d.erro), tipos = Object.groupBy(c, x => x.d.tipo);
-  return `${erros.length ? fala('ruim', `${erros.length} compra${erros.length > 1 ? 's' : ''} para rever em ${c.length} rounds. ${erros.length > 1 ? `Desses rounds, você venceu ${erros.filter(x => x.d.venceu).length}` : `Esse round foi ${erros[0].d.venceu ? 'vencido' : 'perdido'}`}.`)
+  return `${erros.length ? fala('ruim', `${erros.length} compra${erros.length > 1 ? 's' : ''} para rever em ${c.length} rounds. ${erros.length > 1 ? `Desses rounds, você venceu ${erros.filter(x => x.d.venceu).length}` : `O round dessa compra foi ${erros[0].d.venceu ? 'vencido' : 'perdido'}`}.`)
     : fala('bom', `Nenhuma compra ruim em ${c.length} rounds: você acompanha a economia do time.`)}
     <div class="colunas"><div class="cx"><h3>O que cada compra rendeu</h3>${tabela(['Compra', 'Rounds', 'Vitórias', 'Kills por round'], ['Pistol', 'Eco', 'Forçado', 'Completa'].filter(k => tipos[k]).map(k =>
     [{ html: rotulo(k) }, tipos[k].length, `${pct(tipos[k].filter(x => x.d.venceu).length, tipos[k].length)}%`, n(tipos[k].reduce((s, x) => s + x.d.kills, 0) / tipos[k].length, 2)]))}</div>
     ${lista('Compras para rever', erros.toReversed().map(x => linha(r, x, x.d.round, 0, esc(x.d.texto), x.d.venceu ? 'round vencido' : 'round perdido', x.d.venceu ? 'medio' : 'ruim')))}</div>
-    ${explica(`São apontados: comprar com o time em eco, ficar sem comprar com o time armado, trocar de arma no round bônus (o 3º, depois de vencer os dois primeiros), rifle sem colete e compra sem granada com dinheiro sobrando.${
+    ${explica(`O app aponta: comprar quando o time está em eco, não comprar quando o time está armado, trocar de arma no round bônus (o 3º, depois de vencer os dois primeiros), rifle sem colete e compra sem granada com dinheiro sobrando.${
       r.sel.every(m => m.completa) ? '' : ' O round bônus só é avaliado nas partidas com medidas completas.'}`)}`;
 }
 
 function decisoes(r) {
   return `${ideia('Morte de Graça', 'Mortes que uma decisão melhor evitaria.')}${mortes(r)}
-    ${ideia('Vingança Rápida', 'Quando um companheiro cai perto de você, quanto tempo leva para você matar quem o matou.')}${vinganca(r)}
+    ${ideia('Vingança Rápida', 'Quando um companheiro cai perto de você, quanto tempo você leva para matar o assassino.')}${vinganca(r)}
     ${ideia('Bolso Inteligente', 'Suas compras comparadas com as do time e com o momento da economia.')}${bolso(r)}`;
 }
 
 // ---- 4. Granada Perdida
 
+/** "Cegou 0 do outro time e 2 do seu", como vem gravado, em palavras. */
+const efeito = texto => {
+  const m = texto.match(/^Cegou (\d+) do outro time e (\d+) do seu$/);
+  if (!m) return texto;
+  const partes = [[+m[1], 'adversário'], [+m[2], 'companheiro']].filter(([q]) => q).map(([q, nome]) => qtd(q, nome));
+  return partes.length ? `Cegou ${partes.join(' e ')}` : 'Ninguém ficou cego';
+};
 const TIPOS = { smoke: 'Smokes', flash: 'Flashes', fogo: 'Molotovs', he: 'HEs' };
 function granadas(r) {
   const falta = semDados(r), g = r.granadas;
@@ -200,7 +207,7 @@ function granadas(r) {
     <div class="quatro">${porTipo}</div>
     <div class="filtros">${escolherMapa(r, 'mapaGranada', g)}<div class="modos" role="group" aria-label="Granada">${[['', 'Todas'], ...Object.entries(TIPOS)].map(([k, nome]) => `<label><input type="radio" name="tipo" value="${k}"${estado.tipo === k ? ' checked' : ''}> ${nome}</label>`).join('')}</div></div>
     <div class="mapa-duelos"><div class="mapas"><figure><canvas data-granadas width="${TAMANHO}" height="${TAMANHO}"></canvas></figure></div>
-      <div>${lista('Perdidas neste mapa', vistas.toReversed().map(x => linha(r, x, x.d[1], x.d[2], `${TIPOS[x.d[0]].slice(0, x.d[0] === 'flash' ? -2 : -1)}: ${esc(x.d[6])}`, x.d[0] === 'he' ? '' : esc(x.d[7]))), 12) || nota('Nenhuma granada perdida com esses filtros.')}</div></div>
+      <div>${lista('Perdidas neste mapa', vistas.toReversed().map(x => linha(r, x, x.d[1], x.d[2], `${TIPOS[x.d[0]].slice(0, x.d[0] === 'flash' ? -2 : -1)}: ${esc(x.d[6])}`, x.d[0] === 'he' ? '' : esc(efeito(x.d[7])))), 12) || nota('Nenhuma granada perdida com esses filtros.')}</div></div>
     ${nota('Manchas: onde as granadas perdidas caíram. Pontos claros: as que renderam.')}${explica('Smoke com brecha é a que deixou um adversário ver alguém do seu time rente à beirada; sem essa prova ela não conta como perdida. O app não tem a lista dos pontos certos de smoke de cada mapa. Molotov que segurou alguém fora da área conta como boa.')}`;
 }
 
@@ -212,10 +219,10 @@ function cabeca(r) {
   const v = (x, casa, u) => n(x, casa, u);
   const comparacao = p.partidas >= 3 ? tabela(['', 'Cabeça fresca', 'Depois de 2 derrotas ou na 3ª partida'], [['Partidas', f.partidas, p.partidas], ['Vitórias', `${pct(f.vitorias, f.partidas)}%`, `${pct(p.vitorias, p.partidas)}%`],
     ['Até o primeiro tiro', v(f.reacao, 2, ' s'), v(p.reacao, 2, ' s')], ['Headshot', v(f.hs, 0, '%'), v(p.hs, 0, '%')], ['Mortes nos primeiros 25 s', v(f.cedo, 0, '%'), v(p.cedo, 0, '%')]])
-    : fala('', `Para saber quanto o cansaço custa a você, faltam partidas jogadas depois de 2 derrotas seguidas ou a partir da 3ª da sessão: há ${p.partidas}, são precisas 3.`);
-  const longa = resto === null || fim === null ? '' : fala(fim > resto + 10 ? 'ruim' : '', `Nas partidas de 35 min ou mais, ${fim}% das suas mortes no último terço foram nos primeiros 25 s do round, contra ${resto}% antes disso.`);
+    : fala('', `Para comparar você descansado e cansado, o app precisa de 3 partidas jogadas depois de 2 derrotas seguidas ou a partir da 3ª da sessão. Por enquanto, há ${p.partidas || 'nenhuma'}.`);
+  const longa = resto === null || fim === null ? '' : fala(fim > resto + 10 ? 'ruim' : '', `Partidas de 35 min ou mais: no último terço do jogo, ${fim}% das suas mortes foram nos primeiros 25 s do round. No restante da partida, ${resto}%.`);
   const RES = { 1: 'Vitória', 0: 'Empate', '-1': 'Derrota' };
-  return `${ideia('Cabeça Fria', 'Reação, headshot e mortes precoces conforme as derrotas e o tempo jogado se acumulam.')}${aviso}${comparacao}${longa}
+  return `${ideia('Cabeça Fria', 'Como a sua reação, os seus headshots e as suas mortes no começo do round mudam depois de derrotas ou de muito tempo de jogo.')}${aviso}${comparacao}${longa}
     <h2>Partida a partida</h2>${tabela(['Data', 'Mapa', 'Na sessão', 'Resultado', 'Duração', 'Primeiro tiro', 'Headshot', 'Mortes cedo'], linhas.toReversed().map(l =>
     [dataHora(l.quando), nomeMapa(l.mapa), `${l.ordem}ª`, RES[l.resultado], `${l.minutos} min`, v(l.reacao, 2, ' s'), v(l.hs, 0, '%'), v(l.cedo, 0, '%')]))}
     ${explica('O alerta exige um motivo (2 derrotas seguidas ou 2 h de jogo) e pelo menos duas quedas fortes contra a sua média; com 3 derrotas seguidas ele aparece de qualquer jeito. Enquanto a sessão for recente, ele também aparece na tela inicial. Uma pausa de 3 h começa outra sessão. A hora é a do arquivo da demo: as baixadas pelo próprio CS2 ficam com a hora do download.')}`;
@@ -283,7 +290,7 @@ export async function montarRaiox(raiz, buscar, abrir) {
     if (!r.partidas.length) { raiz.innerHTML = fala('', 'O Raio-X aparece quando suas partidas forem lidas e o seu jogador padrão estiver definido (na barra lateral de uma partida).'); return; }
     const faltam = r.sel.filter(m => !m.completa).length;
     if (!estado.escopo) guardarMedidas(r.medidas);  // com filtro, não são os números gerais
-    raiz.innerHTML = `${cabecalho('Raio-X', `O que custa duelos, granadas e dinheiro a ${esc(r.nome)}, e o que treinar.`, `<div class="botoes">${r.metas ? premier(r.metas.pontos, true) : ''}
+    raiz.innerHTML = `${cabecalho('Raio-X', `Onde ${esc(r.nome)} perde duelos, granadas e dinheiro, e o que treinar.`, `<div class="botoes">${r.metas ? premier(r.metas.pontos, true) : ''}
       <label class="campo escopo">Partidas <select name="escopo"><option value="">Todas (${r.partidas.length})</option><option value="sessao"${estado.escopo === 'sessao' ? ' selected' : ''}>Última sessão</option>${r.partidas.map(m =>
       `<option value="${esc(m.id)}"${m.id === estado.escopo ? ' selected' : ''}>${dataHora(m.quando).slice(0, 5)} · ${esc(nomeMapa(m.mapa))} ${m.pontos.join(' x ')}</option>`).join('')}</select></label></div>`)}
       <div class="abas" role="tablist">${ABAS.map(([nome], i) => `<button role="tab" data-secao="${i}" aria-selected="${i === estado.aba}">${nome}</button>`).join('')}</div>
