@@ -34,7 +34,7 @@ export const tabela = (cabecalho, linhas) => `<div class="rola"><table><tr>${cab
 // colunas: [cabeçalho, valor(jogador), formato, termo que dá a cor (ou [bom, ruim], ou null), maior valor para a barra ou null]
 // grupos: [nome, quantas colunas], para quando são muitas
 export function tabelaTime(nomeDoTime, meu, colunas, linhas, eu, grupos = null) {
-  const corpo = linhas.map(x => `<tr class="${x.sid === eu ? 'eu' : ''}"><td title="${esc(x.nome)}">${esc(x.nome)}</td>${
+  const corpo = linhas.map(x => `<tr class="${x.sid === eu ? 'eu' : ''}"><td title="${esc(x.nome)}">${meu ? esc(x.nome) : `<button type="button" class="ver-rival" data-rival="${esc(x.sid)}" title="Ver a mira e os duelos contra ${esc(x.nome)}">${esc(x.nome)}</button>`}</td>${
     colunas.map(([, valor, formato, limites, maior]) => {
       const v = valor(x);
       return `<td class="${!limites ? '' : Array.isArray(limites) ? faixa(v, limites) : avaliar(limites, v)} ${maior ? 'barra-dado' : ''}"${
@@ -45,7 +45,7 @@ export function tabelaTime(nomeDoTime, meu, colunas, linhas, eu, grupos = null) 
     colunas.map(c => `<th scope="col">${rotuloDeColuna(c[0])}</th>`).join('')}</tr>${corpo}</table></div></div>`;
 }
 /** Uma vez embaixo dos placares. */
-export const CORES_DO_PLACAR = '<p class="nota"><b class="bom">Verde ▲</b>: bom. <b class="medio">Amarelo</b>: razoável. <b class="ruim">Vermelho ▼</b>: a melhorar. Clique no nome de uma coluna para ver o que ela quer dizer.</p>';
+export const CORES_DO_PLACAR = '<p class="nota"><b class="bom">Verde ▲</b>: bom. <b class="medio">Amarelo</b>: razoável. <b class="ruim">Vermelho ▼</b>: a melhorar. Clique no nome de uma coluna para ver o que ela quer dizer, ou no de um adversário para ver a mira dele.</p>';
 
 export function barrasDeArmas(contagem) {
   const itens = Object.entries(contagem).sort((a, b) => b[1] - a[1]);

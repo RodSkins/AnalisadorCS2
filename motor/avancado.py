@@ -46,7 +46,7 @@ def mira(eu, primeiros, contatos, pos):
 
 def economia(eu, comecos, mortes, vencedores, pistols):
     """Compra de cada round e clutches. `comecos`: por round, {jogador: (lado, valor do equipamento)};
-    `mortes`: por round, [(quem matou, quem morreu, lado de quem morreu)] em ordem;
+    `mortes`: por round, [(quem matou, quem morreu, lado de quem morreu, se o round ainda estava em disputa)] em ordem;
     `pistols`: rounds de pistola."""
     rounds, clutches = [], []
     for n, todos in enumerate(comecos):
@@ -56,10 +56,12 @@ def economia(eu, comecos, mortes, vencedores, pistols):
         compra = "Pistol" if n in pistols else "Eco" if valor < 1500 else "Forçado" if valor < 3500 else "Completa"
         venceu = vencedores.get(n) == lado
         rounds.append({"round": n, "lado": lado, "valor": int(valor), "compra": compra, "venceu": venceu,
-                       "kills": sum(a == eu and lado_v != lado for a, _, lado_v in mortes[n])})
+                       "kills": sum(a == eu and lado_v != lado for a, _, lado_v, _ in mortes[n])})
         aliados = {s for s, (l, _) in todos.items() if l == lado}
         rivais = set(todos) - aliados
-        for _, morto, _ in mortes[n]:
+        for _, morto, _, valendo in mortes[n]:
+            if not valendo:  # ficar sozinho com o round já decidido não é clutch
+                break
             aliados.discard(morto)
             rivais.discard(morto)
             if aliados == {eu} and rivais:

@@ -2,7 +2,7 @@
 import { esc, lugar, media, metros, n as numero, nomeMapa, qtd, relogio } from './util.js';
 import { imagem, interno } from './armas.js';
 import { barrasDeArmas, cabecalho, capa, cartoes, confronto, CORES_DO_PLACAR, graficoImpacto, linhaDoTempo, premier, tabela, tabelaTime, variacao } from './blocos.js';
-import { comTermos, medida, nota as avaliar, rotulo, termo } from './termos.js';
+import { comTermos, medida, nota as avaliar, rotulo, termo, valor as comUnidade } from './termos.js';
 
 const fixo = casas => v => numero(v, casas);
 const porcento = v => numero(v, 0, '%');
@@ -195,7 +195,23 @@ export function utilitarias({ p, eu }) {
   return [eu.time, 1 - eu.time].map(t => tabelaTime(t === eu.time ? 'Seu time' : 'Adversários', t === eu.time, colunas,
     p.jogadores.filter(x => x.time === t).sort((a, b) => nota(b) - nota(a)), eu.sid,
     [['Flash', 5], ['Smoke', 1], ['Explosiva (HE)', 2], ['Fogo', 2], ['Sobraram', 1]])).join('')
-    + '<p class="nota">Do jogador que mais rendeu com granadas para o que menos rendeu. Clique no nome de uma coluna para ver o que ela quer dizer.</p>';
+    + '<p class="nota">Do jogador que mais rendeu com granadas para o que menos rendeu. Clique no nome de uma coluna para ver o que ela quer dizer, ou no de um adversário para ver a mira dele.</p>';
+}
+
+// de onde vem cada medida de mira: [termo, menor é melhor, o que foi contado, valor na análise da partida (as outras vêm do Raio-X)]
+const MIRA = [['parado', false, 'duelo'], ['mira', true, 'contato'], ['reacao', true, 'contato'], ['inicio', false, 'bala'], ['recuo', false, 'bala'],
+  ['parado_rifle', false, 'rajada', x => [x.mira.parado, x.mira.tiros, 15]], ['ajuste', true, '', x => [x.mira.angulo]], ['hs', false, 'kill', x => [x.kills ? x.hs : null, x.kills, 10]]];
+/** A mira dos dois na partida, lado a lado. `raiox`: rota mira; null enquanto carrega, {} quando a análise não tem. */
+export function miras(eu, dele, raiox = null) {
+  const linhas = MIRA.filter(([, , , daPartida]) => daPartida || raiox?.[eu.sid]).map(([chave, menor, unidade, daPartida]) => {
+    const dois = [eu, dele].map(x => daPartida ? daPartida(x) : raiox[x.sid]?.[chave] ?? [null, 0, 1]);
+    // só aponta o melhor quando os dois têm lances suficientes
+    const vale = dois.every(([v, q, minimo]) => v !== null && !(q < minimo)), [a, b] = dois.map(x => x[0]), melhor = !vale || a === b ? -1 : a < b === menor ? 0 : 1;
+    return [{ html: termo(chave) }, ...dois.map(([v, q, minimo], i) => ({ classe: i === melhor ? 'bom' : '',
+      html: `<b>${comUnidade(chave, v)}</b>${i === melhor ? ' ▲' : ''}${unidade && v !== null ? `<small>${qtd(q, unidade)}${q < minimo ? ', poucos' : ''}</small>` : ''}` }))];
+  });
+  return `<div class="cx miras"><h2>Mira: você e ${esc(dele.nome)}</h2><p class="nota">Nesta partida, contra todos os adversários. <b class="bom">▲</b> é quem foi melhor; com poucos lances, ninguém é apontado.</p>
+    ${tabela(['Medida', 'Você', esc(dele.nome)], linhas)}${raiox && !raiox[eu.sid] ? '<p class="nota">As outras medidas precisam da demo: esta partida foi analisada antes do Raio-X existir e a demo já foi apagada.</p>' : ''}</div>`;
 }
 
 export function duelos({ p, eu, rival }) {
@@ -210,7 +226,7 @@ export function duelos({ p, eu, rival }) {
   const da = par(eu, dele), db = par(dele, eu);
   return `<div class="escolha" role="group" aria-label="Adversário: suas kills x kills dele">${porPerigo.map(x =>
     `<button data-rival="${x.sid}" aria-pressed="${x === dele}">${esc(x.nome)} <b>${par(eu, x).kills} x ${par(x, eu).kills}</b></button>`).join('')}</div>
-    ${confronto(eu.nome, dele.nome, da, db)}<div class="colunas">${armas(eu, da)}${armas(dele, db)}</div>`;
+    ${confronto(eu.nome, dele.nome, da, db)}<div data-miras="${esc(dele.sid)}">${miras(eu, dele)}</div><div class="colunas">${armas(eu, da)}${armas(dele, db)}</div>`;
 }
 
 // ---- Round a round
@@ -236,12 +252,10 @@ export function roundARound(ctx) {
     ['Pistol', 'Eco', 'Forçado', 'Completa'].filter(k => compras[k]).map(k => [compra(k), ...compras[k].slice(1)]))}
     <details class="mais"><summary>Ver a compra de cada round</summary>${tabela(['Round', 'Lado', 'Equipamento', 'Compra', 'Kills', 'Resultado'], eu.economia.map(r =>
     [r.round + 1, r.lado === 3 ? 'CT' : 'TR', `$${numero(r.valor)}`, compra(r.compra), r.kills, venceu(r.venceu)]))}</details></div>` : '';
-  const clutches = `<div class="cx"><h2>${termo('clutch', 'Clutches')}</h2>${eu.clutches.length ? tabela(['Round', 'Situação', 'Resultado'], eu.clutches.map(c =>
-    [c.round + 1, `você contra ${c.contra}`, venceu(c.venceu)])) : '<p>Você não ficou sozinho no fim de nenhum round.</p>'}</div>`;
   const lados = [2, 3].map(k => { const [classe, nome, faz] = LADOS[k]; return `<div class="cx lado-jogador" style="--lado:var(--${classe})"><h3>De ${nome}, ${faz}</h3>${
     eu.rating_lado[k] === undefined ? '<p class="nota">Sem rounds deste lado.</p>' : medida('rating', eu.rating_lado[k], 'deste lado, nesta partida')}</div>`; }).join('');
   return `<div class="colunas">${lados}</div>${graficoImpacto(eu.por_round, round, detalheDoRound(ctx, round))}
-    <div class="colunas">${economia}${clutches}</div>${AVISO_RATING}`;
+    ${economia}${AVISO_RATING}`;
 }
 
 // ---- Evolução (aberta pela barra lateral, não depende da partida)

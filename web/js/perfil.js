@@ -50,16 +50,17 @@ function daSemana({ atual: a, anterior: b }) {
     ${b ? `<small>Meta anterior: ${esc(b.nome)}, de ${b.antes} para ${b.agora ?? '–'}${FINAL[b.estado] ? ` (${FINAL[b.estado]})` : ''}</small>` : ''}</div>`;
 }
 
-/** O alto da tela: a sugestão mais urgente e a meta. `s` (rota sugestoes) é null enquanto é calculado; `erro` diz por que não veio. */
-export function agora({ jogador, partidas, premier, pausa }, s, erro = '') {
+/** O alto da tela: a sugestão mais urgente e a meta. `s` (rota sugestoes) é null enquanto é calculado; `erro` diz por que não veio.
+    `recente`: mapa da última partida, para o fundo quando a sugestão não é de um mapa. */
+export function agora({ jogador, partidas, premier, pausa }, s, recente, erro = '') {
   if (!jogador || !partidas) return '';
   const aviso = pausa ? `<div class="fala ruim"><b>Hora de pausar.</b> ${esc(pausa.motivo)}${pausa.quedas.length ? `, com ${esc(pausa.quedas.join('; '))}` : ''}. Descanse antes da próxima.</div>` : '';
-  const [x, ...resto] = s?.lista ?? [], [tela, mapa] = x?.ir.split(':') ?? [];
+  const [x, ...resto] = s?.lista ?? [], [tela, alvo] = x?.ir.split(':') ?? [], mapa = tela === 'mapas' && alvo || recente;
   const passo = x ? `<h2>${esc(x.titulo)}</h2><p>${comTermos(x.porque)}</p><p><b>Faça assim:</b> ${comTermos(x.fazer[0])}</p>${botaoDaSugestao(x, 'principal')}`
     : `<p>${erro ? `Não consegui montar as sugestões: ${esc(erro)}` : s ? semSugestao(s) : 'Juntando suas partidas para sugerir o que treinar...'}</p>`;
   const outras = resto.length ? `<details class="mais"><summary>${resto.length === 1 ? 'Ver a outra sugestão' : `Ver as outras ${resto.length} sugestões`}</summary><div class="sugestoes">${resto.map(o =>
     `<article class="cx sugestao"><h3>${esc(o.titulo)}</h3><p>${comTermos(o.porque)}</p><ul>${o.fazer.map(t => `<li>${comTermos(t)}</li>`).join('')}</ul>${botaoDaSugestao(o)}</article>`).join('')}</div></details>` : '';
-  return `${aviso}<div class="agora${premier ? '' : ' so'}"><article class="passo" style="${tela === 'mapas' && mapa ? fundoDoMapa(mapa) : ''}"><span class="rot">O que mais vale corrigir agora</span>${passo}</article>${premier ? meta(premier) : ''}</div>${s?.meta ? daSemana(s.meta) : ''}${outras}`;
+  return `${aviso}<div class="agora${premier ? '' : ' so'}"><article class="passo" style="${mapa ? fundoDoMapa(mapa) : ''}"><span class="rot">O que mais vale corrigir agora</span>${passo}</article>${premier ? meta(premier) : ''}</div>${s?.meta ? daSemana(s.meta) : ''}${outras}`;
 }
 
 /** Tendência do rating, para a caixa de desempenho. */

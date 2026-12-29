@@ -2,7 +2,7 @@
 as partidas já analisadas, os totais de carreira que a Steam guarda e o que o mapa 5e_aimhub salva."""
 import gzip, json, re, struct, winreg
 from pathlib import Path
-from motor import historico
+from motor import clutches, historico
 
 BASE_ID = 76561197960265728  # SteamID64 - BASE_ID = número da conta, usado nas pastas da Steam
 AIMHUB = 3086023598          # 5e_aimhub na Oficina
@@ -79,9 +79,10 @@ def _da_partida(pasta, sid):
         x = next((j for j in partida["jogadores"] if j["sid"] == sid), None)
         if x:
             meus, deles = partida["pontos"][x["time"]], partida["pontos"][1 - x["time"]]
+            sozinho = clutches.ler(partida, pasta, sid)
             x = {**{k: x[k] for k in ("nome", "rounds", "kills", "mortes", "adr", "hs", "kast", "rating", "mira",
                                       "abertura_ganha", "abertura_perdida")},
-                 "clutches": len(x["clutches"]), "clutches_ganhos": sum(c["venceu"] for c in x["clutches"]),
+                 "clutches": len(sozinho), "clutches_ganhos": sum(c["venceu"] for c in sozinho),
                  "resultado": (meus > deles) - (meus < deles)}
         _lidas[chave] = x
     return _lidas[chave]

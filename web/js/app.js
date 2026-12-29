@@ -2,6 +2,7 @@
 import { dataHora, el, esc, fundoDoMapa, ler, LUGARES, mandar, nomeMapa, qtd } from './util.js';
 import * as telas from './telas.js';
 import { agora, perfil, tendencia } from './perfil.js';
+import { clutches, clutchesGerais } from './clutches.js';
 import { treino } from './treino.js';
 import { escolherAba, montarRaiox } from './raiox.js';
 import { mapas } from './mapas.js';
@@ -12,9 +13,9 @@ import { esquecerNumeros, guardarMedidas, guardarPerfil, ligarTermos, listaDeTer
 
 const ABAS = [
   ['Sua partida', abaSuaPartida], ['Visão geral', telas.visaoGeral], ['Detalhes', telas.detalhes], ['Utilitárias', telas.utilitarias],
-  ['Duelos', telas.duelos], ['Round a round', telas.roundARound], ['Mapa', abaMapa], ['Replay 2D', abaReplay],
+  ['Duelos', abaDuelos], ['Round a round', telas.roundARound], ['Clutches', abaClutches], ['Mapa', abaMapa], ['Replay 2D', abaReplay],
 ];
-const REPLAY = ABAS.findIndex(a => a[1] === abaReplay), ROUNDS = ABAS.findIndex(a => a[1] === telas.roundARound);
+const REPLAY = ABAS.findIndex(a => a[1] === abaReplay), ROUNDS = ABAS.findIndex(a => a[1] === telas.roundARound), DUELOS = ABAS.findIndex(a => a[1] === abaDuelos);
 
 let estado = null;      // resposta de /api/estado
 let ctx = null;         // partida aberta: { id, arquivo, data, p, eu, historico, rival, round, roundVisto }
@@ -53,19 +54,19 @@ async function mostrarPerfil() {
   let p;
   try { p = await ler('perfil'); } catch (erro) { if (minha === vezPerfil) perfilDe = ''; console.error(erro); return; }
   if (minha !== vezPerfil) return;
-  const s = sugeridas.de === de ? sugeridas.dados : null;
+  const s = sugeridas.de === de ? sugeridas.dados : null, recente = estado.partidas.find(m => m.resumo?.mapa)?.resumo.mapa;
   guardarPerfil(p.partidas);
   escrever('perfil', perfil(p));
-  escrever('agora', agora(p, s));
+  escrever('agora', agora(p, s, recente));
   if (s || !p.jogador || !p.partidas) { if (s) mostrarTendencia(s); return; }
   // na primeira vez o cálculo leva alguns segundos: o resto da tela não espera
   try {
     const dados = await ler('sugestoes', { jogador: p.jogador });
     if (minha !== vezPerfil) return;
     sugeridas = { de, dados };
-    escrever('agora', agora(p, dados));
+    escrever('agora', agora(p, dados, recente));
     mostrarTendencia(dados);
-  } catch (erro) { if (minha === vezPerfil) escrever('agora', agora(p, null, erro.message)); }
+  } catch (erro) { if (minha === vezPerfil) escrever('agora', agora(p, null, recente, erro.message)); }
 }
 function mostrarTendencia(s) {
   const lugar = el('perfil').querySelector('[data-tendencia]');
@@ -361,6 +362,32 @@ function abaSuaPartida(c) {
   }
 }
 
+/** A mira completa vem do Raio-X, que pode levar um instante: a aba aparece antes com o que já está na partida. */
+function abaDuelos(c) {
+  el('painel').innerHTML = telas.duelos(c);
+  const lugar = el('painel').querySelector('[data-miras]');
+  if (!lugar) return;
+  const dele = c.p.jogadores.find(x => x.sid === lugar.dataset.miras);
+  c.miras ??= ler('mira', { id: c.id });
+  c.miras.then(r => { lugar.innerHTML = telas.miras(c.eu, dele, r); }, erro => { c.miras = null; console.error(erro); });
+}
+
+async function abaClutches(c) {
+  const minha = vezTela, painel = el('painel');
+  painel.innerHTML = '<div class="espera">Procurando os clutches...</div>';
+  try {
+    const dela = await (c.clutches ??= ler('clutches', { id: c.id }));
+    if (minha !== vezTela) return;
+    painel.innerHTML = clutches(c, dela);
+    const geral = await ler('clutches', { jogador: c.eu.sid });
+    if (minha === vezTela) painel.querySelector('[data-geral]').innerHTML = clutchesGerais(geral);
+  } catch (erro) {
+    c.clutches = null;
+    console.error(erro);
+    if (minha === vezTela) (painel.querySelector('[data-geral]') || painel).innerHTML = `<div class="dica">Não consegui juntar os clutches: ${esc(erro.message)}</div>`;
+  }
+}
+
 function abaMapa(c) {
   if (!c.p.radar) return '<div class="dica">Sem radar para este mapa.</div>';
   const minha = vezTela;
@@ -417,7 +444,14 @@ el('painel').onclick = ev => {
   if (!b) return;
   if (b.dataset.ver) verSugestao(b);
   else if (b.dataset.verRound) verRound(+b.dataset.verRound);
-  else if (b.dataset.rival) { ctx.rival = b.dataset.rival; mostrar(); focar(`[data-rival="${ctx.rival}"]`); }
+  else if (b.dataset.rival) {
+    const jaNaAba = aba === DUELOS;
+    ctx.rival = b.dataset.rival; aba = DUELOS;
+    mostrar();
+    if (!jaNaAba) el('principal').scrollTop = 0;
+    focar(`[data-rival="${ctx.rival}"]`);
+  }
+  else if (b.dataset.clutch) abrirNoReplay(b.dataset.clutch, +b.dataset.noRound, +b.dataset.noSeg);
   else if (b.dataset.medida) {
     for (const x of el('painel').querySelectorAll('[data-medida]')) x.setAttribute('aria-pressed', x === b);
     for (const g of el('painel').querySelectorAll('[data-grafico]')) g.hidden = g.dataset.grafico !== b.dataset.medida;

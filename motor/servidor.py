@@ -5,7 +5,7 @@ Para mexer no design pelo navegador: `py -3.13 -m motor.servidor` e abra http://
 import gzip, json, re, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
-from motor import RAIZ, atualizacao, conta, dicas, historico, mapas, meta, perfil, raiox, sugestoes
+from motor import RAIZ, atualizacao, clutches, conta, dicas, historico, mapas, meta, perfil, raiox, sugestoes
 from motor.tarefas import Tarefas
 
 WEB = RAIZ / "web"
@@ -129,6 +129,12 @@ class Pedido(BaseHTTPRequestHandler):
                                    "pausa": raiox.pausa(analises, jogador)})
         if rota == "raiox":
             return self.responder(raiox.resumo(self.tarefas.analises(), self.tarefas.jogador(), args.get("escopo", "")))
+        if rota == "clutches":
+            if "id" in args:
+                return self.responder(clutches.de_todos(self.partida(args)[2]))
+            return self.responder(clutches.montar(self.tarefas.analises(), args.get("jogador")))
+        if rota == "mira":
+            return self.responder(raiox.mira(self.partida(args)[2]))
         if rota == "treino":
             jogador = self.tarefas.jogador()
             return self.responder({**perfil.treino(jogador), "csgo": str(self.tarefas.pasta)} if jogador else {})

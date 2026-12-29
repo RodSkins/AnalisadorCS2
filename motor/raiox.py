@@ -129,6 +129,15 @@ def _amostras(j):
             "granadas": sim_nao(g[6] for g in j["granadas"] or ())}
 
 
+def mira(pasta):
+    """{jogador: {medida: [valor, amostras, amostras para valer]}} de todos, numa partida só; vazio na análise antiga, sem a demo."""
+    p = _partida(pasta)
+    if not p["completa"]:
+        return {}
+    return {sid: {k: [_valor(k, j["amostras"][k]), len(j["amostras"][k]), MEDIDAS[k][4]] for k in ("parado", "mira", "reacao", "inicio", "recuo")}
+            for sid, j in p["jogadores"].items()}
+
+
 def _quadro(rodada, seg):
     """Jogadores vivos logo antes do instante: {sid: [sid, x, y, z, ...]}."""
     i = min(max(math.ceil(seg / rodada["passo"]) - 1, 0), len(rodada["quadros"]) - 1)

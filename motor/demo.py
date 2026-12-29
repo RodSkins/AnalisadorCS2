@@ -88,8 +88,8 @@ def analisar(caminho):
     for t, s, lado, valor in zip(*(q[c].tolist() for c in ("tick", "steamid", "team_num", "current_equip_value"))):
         comecos[indice[t]][s] = (lado, valor)
     quedas = [[] for _ in inicios]
-    for n, a, v, lado in zip(m["round"], m["attacker_steamid"], m["user_steamid"], m["user_team_num"]):
-        quedas[n].append((a, str(v), lado))
+    for n, t, a, v, lado in zip(m["round"], m["tick"], m["attacker_steamid"], m["user_steamid"], m["user_team_num"]):
+        quedas[n].append((a, str(v), lado, t < fim[n][0]))
 
     # pistol: o primeiro round e a primeira troca de lado (13º no competitivo, 9º no Braço Direito)
     pistols = {0, next((n for n, lado in enumerate(lados) if lado != lados[0]), 0)}
