@@ -1,5 +1,5 @@
 // Liga tudo: barra lateral, escolha da partida e do jogador, abas.
-import { dataHora, el, esc, fundoDoMapa, ler, LUGARES, mandar, nomeMapa, qtd, tamanho } from './util.js';
+import { dataHora, el, esc, fundoDoMapa, ler, LUGARES, mandar, nomeMapa, qtd } from './util.js';
 import * as telas from './telas.js';
 import { agora, perfil, tendencia } from './perfil.js';
 import { treino } from './treino.js';
@@ -7,6 +7,7 @@ import { escolherAba, montarRaiox } from './raiox.js';
 import { mapas } from './mapas.js';
 import { montarMapa, recorte } from './radar.js';
 import { montarReplay } from './replay.js';
+import { partidasEDemos } from './partidas.js';
 import { esquecerNumeros, guardarMedidas, guardarPerfil, ligarTermos, listaDeTermos } from './termos.js';
 
 const ABAS = [
@@ -23,7 +24,6 @@ let tela = 'inicio';    // o que ocupa a tela: ver irTela
 let encerrar = null;    // para o replay que está na tela
 let vez = 0;            // descarta respostas que chegam depois de o usuário já ter escolhido outra partida ou jogador
 let vezTela = 0;        // o mesmo para o que é carregado dentro de uma aba
-let focarTocar = false; // depois de passar de round, devolve o foco ao botão de tocar
 
 // ---- lista de partidas (cartões grandes na tela inicial, linhas simples na barra lateral, só com uma partida aberta)
 
@@ -74,17 +74,21 @@ function mostrarTendencia(s) {
 
 function lateral() {
   const { steam, partidas } = estado;
-  el('buscar').disabled = steam.ativa;
+  el('buscar').disabled = el('biblioteca-buscar').disabled = steam.ativa;
   el('ao-abrir').checked = estado.buscar_ao_abrir;
-  el('steam-aviso').className = `aviso-steam ${steam.erro ? 'erro' : ''}`;
-  el('steam-aviso').innerHTML = esc(steam.texto) + (steam.progresso === null ? '' :
-    ` ${Math.round(100 * steam.progresso)}%<div class="trilho"><i style="width:${100 * steam.progresso}%"></i></div>`);
+  for (const id of ['steam-aviso', 'biblioteca-aviso']) {
+    el(id).className = `aviso-steam ${steam.erro ? 'erro' : ''}`;
+    el(id).innerHTML = esc(steam.texto) + (steam.progresso === null ? '' :
+      ` ${Math.round(100 * steam.progresso)}%<div class="trilho"><i style="width:${100 * steam.progresso}%"></i></div>`);
+  }
   if (document.activeElement !== el('pasta')) el('pasta').value = estado.pasta;
   el('pasta-aviso').textContent = estado.pasta_ok ? '' : 'Pasta não encontrada.';
   for (const b of document.querySelectorAll('.lateral [data-ir]')) b.setAttribute('aria-current', b.dataset.ir === tela);
   const novas = partidas.filter(m => m.situacao === 'nova').length;
-  el('ler-todas').hidden = !novas;
-  el('ler-todas').textContent = novas === 1 ? 'Ler a partida restante' : `Ler as ${novas} partidas restantes`;
+  for (const id of ['ler-todas', 'biblioteca-ler']) {
+    el(id).hidden = !novas;
+    el(id).textContent = novas === 1 ? 'Ler a partida restante' : `Ler as ${novas} partidas restantes`;
+  }
   const chave = `${estado.jogador_padrao}|${estado.treino.feitos}|${partidas.filter(m => m.situacao === 'pronta').map(m => m.id).join('|')}`;
   if (tela === 'inicio' && chave !== perfilDe) { perfilDe = chave; mostrarPerfil(); }
   const itens = partidas.map(resumo), vazia = `<p class="nota">${estado.pasta_ok
@@ -93,13 +97,16 @@ function lateral() {
   escrever('partidas', itens.map((x, i) => `<button data-i="${i}" class="${x.classe}" aria-current="${
     partidas[i].id === escolhida}" title="${esc(partidas[i].nome)}"><span class="entre"><b>${esc(x.titulo)}</b><strong>${x.placar}</strong></span><small>${
     x.data}${x.extra && ` · ${x.extra}`}</small></button>`).join('') || vazia);
-  escrever('grade', itens.map((x, i) => `<button data-i="${i}" class="${x.classe}" style="${x.fundo}" title="${esc(partidas[i].nome)}">
+  // no Início, só as últimas; a lista toda fica em Partidas e demos
+  escrever('grade', itens.slice(0, 3).map((x, i) => `<button data-i="${i}" class="${x.classe}" style="${x.fundo}" title="${esc(partidas[i].nome)}">
     <span class="entre"><span class="selo">${RESULTADO[x.classe] || ''}</span><small>${x.data}</small></span>
     <span class="entre"><b>${esc(x.titulo)}</b><strong>${x.placar.replace(':', ' x ')}</strong></span>
     <small>${partidas[i].situacao === 'pronta' && x.numeros || x.extra}</small></button>`).join('') || vazia);
+  el('ver-todas').hidden = itens.length <= 3;
+  el('ver-todas').textContent = `Ver todas (${itens.length})`;
   const lidas = partidas.filter(m => m.situacao === 'pronta');
   escrever('inicio-resumo', lidas.length ? `${qtd(lidas.length, 'partida')} ${lidas.length === 1 ? 'lida' : 'lidas'}, a mais recente de ${dataHora(Math.max(...lidas.map(m => m.data)))}.` : 'Suas partidas de CS2, lidas e explicadas.');
-  demosNoDisco();
+  mostrarBiblioteca(itens);
   contaEVersao();
   el('escolha-jogador').hidden = !ctx;
   if (ctx) {
@@ -137,22 +144,22 @@ function contaEVersao() {
   el('atualizar').title = `Atualizar para ${a.nova}`;
 }
 
-// ---- demos no disco (Configurações)
+// ---- Partidas e demos
 
 let apagando = null;  // id que espera a confirmação
-function demosNoDisco() {
-  const treinos = estado.treino.arquivos, demos = estado.partidas.filter(m => !m.guardada), guardadas = estado.partidas.filter(m => m.guardada);
-  const nome = m => m.resumo?.mapa ? esc(nomeMapa(m.resumo.mapa)) : esc(m.nome);
-  const linha = (m, detalhe, botao, aviso) => `<div class="lin"><span class="cresce"><b>${nome(m)}</b> <small>${dataHora(m.data)} · ${detalhe}</small></span>${apagando === m.id
-    ? `<small class="ruim">${aviso}</small><button class="perigo" data-apagar="${esc(m.id)}" data-certeza="1">Apagar mesmo</button><button data-apagar="">Cancelar</button>`
-    : `<button data-apagar="${esc(m.id)}">${botao}</button>`}</div>`;
-  const total = [...demos, ...treinos].reduce((s, m) => s + m.tamanho, 0);
-  escrever('demos-total', `${demos.length} demo${demos.length === 1 ? '' : 's'}${treinos.length ? ` e ${treinos.length} de treino` : ''}: <b>${tamanho(total)}</b>${
-    guardadas.length ? ` · ${guardadas.length} análise${guardadas.length === 1 ? '' : 's'} sem a demo` : ''}`);
-  escrever('demos', demos.map(m => linha(m, `${tamanho(m.tamanho)}${m.situacao === 'pronta' ? '' : ' · ainda não analisada'}`, 'Apagar demo',
-    m.situacao === 'pronta' ? 'A análise e o replay continuam aqui.' : 'Sem análise: você perde esta partida.')).join('')
-    + treinos.map(m => linha(m, `${tamanho(m.tamanho)} · treino`, 'Apagar demo', 'Os números já lidos continuam em Treino.')).join('')
-    + guardadas.map(m => linha(m, 'só a análise', 'Apagar análise', 'A partida some da lista e não volta.')).join(''));
+let filtro = 'todas', soMapa = '';
+function mostrarBiblioteca(resumos = estado.partidas.map(resumo)) {
+  if (tela !== 'biblioteca') return;
+  const itens = [...estado.partidas.map((m, i) => ({ ...resumos[i], ...m })),
+    ...estado.treino.arquivos.map(m => ({ classe: '', titulo: 'Treino', placar: '', numeros: '', fundo: '', extra: '', situacao: 'pronta', treino: true, ...m }))];
+  if (!itens.some(m => m.titulo === soMapa)) soMapa = '';
+  const partes = partidasEDemos(itens, { filtro, mapa: soMapa, apagando, pastaOk: estado.pasta_ok });
+  escrever('biblioteca-resumo', partes.resumo);
+  escrever('biblioteca-filtros', partes.chips);
+  escrever('biblioteca-mapa', partes.mapas);
+  el('biblioteca-mapa').value = soMapa;
+  el('biblioteca-mapa').parentElement.hidden = filtro === 'treino';
+  escrever('biblioteca-lista', partes.lista);
   if (document.activeElement !== el('apagar-dias')) el('apagar-dias').value = estado.apagar_dias;
 }
 
@@ -164,17 +171,19 @@ function recolher(sim) {
   for (const b of document.querySelectorAll('.menu button')) b.title = sim ? b.textContent : '';
 }
 
-/** Muda de tela: 'inicio', 'partida', 'evolucao', 'treino', 'mapas', 'raiox', 'glossario', 'conta' ou 'config'. Quem chama desenha a partida, se for o caso. */
+/** Muda de tela: 'inicio', 'biblioteca', 'partida', 'evolucao', 'treino', 'mapas', 'raiox', 'glossario', 'conta' ou 'config'. Quem chama desenha a partida, se for o caso. */
 function irTela(nova) {
   tela = document.body.dataset.tela = nova;
   limparTela();
   el('topo').innerHTML = el('abas').innerHTML = el('painel').innerHTML = '';
   el('inicio').hidden = nova !== 'inicio';
+  el('biblioteca').hidden = nova !== 'biblioteca';
   el('config').hidden = nova !== 'config';
   el('conta').hidden = nova !== 'conta';
   el('glossario').hidden = nova !== 'glossario';
   el('principal').scrollTop = 0;
   if (nova === 'inicio') perfilDe = '';
+  apagando = null;
   lateral();
   if (nova === 'evolucao') mostrarEvolucao();
   if (nova === 'treino') mostrarTreino();
@@ -339,6 +348,7 @@ function mostrar(comecar = 0) {
   limparTela();
   el('topo').innerHTML = telas.topo(ctx);
   el('abas').innerHTML = ABAS.map(([nome], i) => `<button role="tab" data-aba="${i}" aria-selected="${i === aba}">${nome}</button>`).join('');
+  el('abas').querySelector('[aria-selected=true]').scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   const html = ABAS[aba][1](ctx, comecar);
   if (typeof html === 'string') el('painel').innerHTML = html;
 }
@@ -362,28 +372,16 @@ async function abaReplay(c, comecar) {
   if (!c.p.radar) { painel.innerHTML = '<div class="dica">Sem radar para este mapa.</div>'; return; }
   const minha = vezTela;
   painel.className = 'replay';
-  painel.innerHTML = `<div class="rounds" role="group" aria-label="Round (laranja: TR venceu, azul: CT venceu)">${c.p.vencedores.map((v, n) =>
-    `<button data-round="${n}" aria-pressed="${n === c.round}" class="${{ 2: 'tr', 3: 'ct' }[v] || ''}">${n + 1}</button>`).join('')}</div><div style="display:contents"></div>`;
-  const raiz = painel.lastElementChild;
+  painel.innerHTML = '<div class="espera">Abrindo o replay...</div>';
   try {
-    const dados = await ler('round', { id: c.id, n: c.round });
-    if (minha !== vezTela) return;
-    const fim = await montarReplay(raiz, { p: c.p, eu: c.eu, round: c.round, dados, comecar,
-      proximo: c.round + 1 < c.p.inicios.length ? () => irPara(c.round + 1) : null });
+    const fim = await montarReplay(painel, { p: c.p, eu: c.eu, round: c.round, comecar,
+      buscarRound: n => ler('round', { id: c.id, n }), aoMudar: n => { c.round = n; }, emUso: () => minha === vezTela });
     if (minha !== vezTela) { fim(); return; }
     encerrar = fim;
-    if (focarTocar) raiz.querySelector('[data-e=play]').focus();
-    focarTocar = false;
   } catch (erro) {
-    if (minha === vezTela) raiz.innerHTML = `<div class="dica">Não consegui abrir o replay: ${esc(erro.message)}</div>`;
+    console.error(erro);
+    if (minha === vezTela) painel.innerHTML = `<div class="dica">Não consegui abrir o replay: ${esc(erro.message)}</div>`;
   }
-}
-
-// passa ao round seguinte, parado no começo
-function irPara(round) {
-  focarTocar = el('painel').contains(document.activeElement);
-  ctx.round = round;
-  mostrar();
 }
 
 // ---- cliques
@@ -426,7 +424,6 @@ el('painel').onclick = ev => {
   }
   else if (b.dataset.mapa) { mapaEscolhido = b.dataset.mapa; mostrarMapas(); }
   else if (b.dataset.colega) { if (!comigo.delete(b.dataset.colega)) comigo.add(b.dataset.colega); mostrarMapas(); }
-  else if (b.dataset.round) { ctx.round = +b.dataset.round; mostrar(); }
   else if (b.dataset.replay) { ctx.round = +b.dataset.replay; aba = REPLAY; mostrar(Math.max(0, b.dataset.seg - 4)); }
   else if (b.dataset.jogo) {
     const caixa = b.closest('.corpo') || b.parentElement, aberto = caixa.querySelector('.no-jogo');
@@ -439,10 +436,12 @@ el('painel').addEventListener('change', ev => {
 el('partidas').onclick = el('grade').onclick = ev => {
   const b = ev.target.closest('[data-i]');
   if (!b) return;
-  const { id } = estado.partidas[b.dataset.i];
+  verPartida(estado.partidas[b.dataset.i].id);
+};
+function verPartida(id) {
   irTela('partida');
   if (ctx && id === escolhida) mostrar(); else abrir(id);
-};
+}
 for (const b of document.querySelectorAll('[data-ir]')) b.onclick = () => { if (estado) irTela(b.dataset.ir); };
 el('recolher').onclick = () => recolher(!document.body.classList.contains('recolhida'));
 el('jogador').onchange = ev => escolherJogador(ev.target.value).catch(erro => esperar(erro.message));
@@ -456,17 +455,36 @@ acao('ler-todas', 'click', () => mandar('ler_todas'), 'steam-aviso');
 acao('pasta', 'change', () => mandar('pasta', { pasta: el('pasta').value }));
 acao('padrao', 'click', async () => { await mandar('jogador', { id: ctx.eu.sid }); esquecerNumeros(); }, 'padrao-aviso');
 acao('apagar-dias', 'change', () => mandar('apagar_dias', { dias: +el('apagar-dias').value }), 'demos-aviso');
-el('demos').onclick = async ev => {
-  const b = ev.target.closest('[data-apagar]');
+acao('biblioteca-buscar', 'click', () => mandar('steam'), 'biblioteca-aviso');
+acao('biblioteca-ler', 'click', () => mandar('ler_todas'), 'biblioteca-aviso');
+el('biblioteca-mapa').onchange = ev => { soMapa = ev.target.value; apagando = null; mostrarBiblioteca(); };
+const focarNaLista = seletor => el('biblioteca').querySelector(seletor)?.focus();
+const desistir = () => { const id = apagando; apagando = null; mostrarBiblioteca(); focarNaLista(`[data-apagar="${CSS.escape(id)}"]`); };
+el('biblioteca').addEventListener('keydown', ev => { if (ev.key === 'Escape' && apagando) desistir(); });
+el('biblioteca').addEventListener('click', async ev => {
+  const b = ev.target.closest('button'), d = b?.dataset;
   if (!b) return;
-  el('demos-aviso').textContent = '';
-  if (!b.dataset.certeza) { apagando = b.dataset.apagar || null; demosNoDisco(); return; }
-  b.disabled = true;
-  apagando = null;
-  try { await mandar('apagar', { id: b.dataset.apagar }); } catch (erro) { el('demos-aviso').textContent = erro.message; }
-  await atualizar();
-  demosNoDisco();
-};
+  const mudarFiltro = novo => { filtro = novo; apagando = null; mostrarBiblioteca(); focarNaLista(`[data-filtro="${filtro}"]`); };
+  if (d.filtro) mudarFiltro(d.filtro);
+  else if ('limpar' in d) { soMapa = ''; mudarFiltro('todas'); }
+  else if ('verTreino' in d) irTela('treino');
+  else if (d.abrirPartida) verPartida(d.abrirPartida);
+  else if (d.abrirReplay) abrirNoReplay(d.abrirReplay, 0, 0);
+  else if (d.analisar) {
+    b.disabled = true;
+    try { await ler('partida', { id: d.analisar }); } catch (erro) { el('demos-aviso').textContent = erro.message; }  // só pede a leitura; a lista mostra o andamento
+    await atualizar();
+    b.disabled = false;  // se nada mudou, a lista não foi refeita
+  } else if (d.apagar === '') desistir();
+  else if (d.apagar && !d.certeza) { el('demos-aviso').textContent = ''; apagando = d.apagar; mostrarBiblioteca(); focarNaLista('[data-apagar=""]'); }
+  else if (d.apagar) {
+    b.disabled = true;
+    try { await mandar('apagar', { id: d.apagar }); } catch (erro) { el('demos-aviso').textContent = erro.message; }
+    apagando = null;
+    await atualizar();
+    focarNaLista(`[data-filtro="${filtro}"]`);
+  }
+});
 acao('conta-sincronizar', 'click', () => mandar('conta_sincronizar'), 'conta-copia');
 acao('conta-sair', 'click', async () => { el('conta-aviso').textContent = ''; await mandar('conta_sair'); }, 'conta-copia');
 acao('versao-procurar', 'click', () => mandar('atualizacao_procurar'), 'versao-aviso');
@@ -488,13 +506,15 @@ el('conta-entrar').onsubmit = async ev => {
   } catch (erro) { aviso.className = 'nota erro'; aviso.textContent = erro.message; }
   travar(false);
 };
-acao('procurar', 'click', async () => {
+async function procurarDemo() {
   const { id } = await mandar('procurar');
   if (!id) return;
   estado = await ler('estado');
   irTela('partida');
   await abrir(id);
-});
+}
+acao('procurar', 'click', procurarDemo);
+acao('biblioteca-procurar', 'click', procurarDemo, 'biblioteca-aviso');
 
 ligarTermos();
 recolher(false);

@@ -90,10 +90,7 @@ export function efeito(c, { tipo, x, y, R, t, dura, quem, time, semente, E }) {
     carimbo(c, nuvem(semente % 3), x, y, raio * 1.1, semente + t * .05);
     c.globalAlpha = .5 * some;
     carimbo(c, nuvem((semente + 1) % 3), x, y, raio * .98, -semente - t * .08);
-    c.globalAlpha = .85 * some;
-    anel(c, x, y, raio, time, 2);
     c.globalAlpha = 1;
-    contagem(c, 'smoke', x, y, dura - t, 1 - t / dura, quem, time, E);
   } else if (tipo === 'fogo') {
     const r = sorteio(semente + 11), cresce = .35 + .65 * suave(t / 1.5), some = entre((dura - t) / .6, 0, 1);
     c.globalAlpha = .55 * some;
@@ -107,7 +104,6 @@ export function efeito(c, { tipo, x, y, R, t, dura, quem, time, semente, E }) {
     }
     c.globalCompositeOperation = 'source-over';
     c.globalAlpha = 1;
-    contagem(c, 'molotov', x, y, dura - t, 1 - t / dura, quem, time, E);
   } else {
     const f = entre(t / DURA_CLARAO, 0, 1), abre = suave(f * 2);
     c.globalAlpha = (1 - f) ** 1.5;
@@ -130,14 +126,13 @@ export function efeito(c, { tipo, x, y, R, t, dura, quem, time, semente, E }) {
 }
 export const DURA_CLARAO = .9;  // flash e HE são instantâneas; ficam na tela o bastante para serem vistas
 
-function contagem(c, chave, x, y, resta, parte, quem, time, E) {
-  const r = 15 * E;
-  c.fillStyle = '#141318c8'; c.beginPath(); c.arc(x, y, r, 0, VOLTA); c.fill();
-  anel(c, x, y, r, '#ffffff30', 2.5 * E); anel(c, x, y, r, time, 2.5 * E, 0, entre(parte, 0, 1));
-  icone(c, chave, x, y - 4 * E, 11 * E);
-  c.font = `700 ${10 * E}px "Segoe UI", sans-serif`; c.textAlign = 'center'; c.fillStyle = '#fff';
-  c.fillText(Math.max(0, Math.ceil(resta)), x, y + 10 * E);
-  texto(c, quem, x, y + r + 14 * E, 13 * E, time);
+/** Tempo da smoke e do molotov, todo por fora: um aro em volta, que vai se apagando, e os segundos acima dele.
+    Nada é desenhado sobre a animação. */
+export function tempo(c, { x, y, R, t, dura, quem, time, E }) {
+  const raio = R * 1.15 + 3 * E, resta = dura - t;
+  anel(c, x, y, raio, '#0b0a0eb0', 5 * E); anel(c, x, y, raio, `${time}40`, 2.5 * E); anel(c, x, y, raio, time, 2.5 * E, entre(t / dura, 0, 1), 1);
+  texto(c, `${Math.max(0, Math.ceil(resta))}s`, x, y - raio - 5 * E, 12 * E);
+  texto(c, quem, x, y + raio + 14 * E, 13 * E, time);
 }
 
 /** Granada em voo: `pontos` já na tela, do lançamento até onde ela está agora. */
@@ -188,17 +183,18 @@ export function morto(c, x, y, tinta, R, forca) {
   c.lineCap = 'butt'; c.globalAlpha = 1;
 }
 
-/** Jogador: cone de visão, corpo na cor do time, seta para onde olha e anel de vida. */
-export function jogador(c, { x, y, a, tinta, vida, sou, outroAndar, atirando, ferido, comC4, arma, nomeArma, nome, seguido, R, E }) {
+/** Jogador: cone de visão, corpo na cor do time, seta para onde olha e anel de vida. `cego`: quanto falta da flash, de 1 a 0. */
+export function jogador(c, { x, y, a, tinta, vida, sou, outroAndar, atirando, ferido, comC4, arma, nomeArma, nome, seguido, cego, R, E, L }) {
   const r = 11 * R, dx = Math.cos(a), dy = Math.sin(a);
+  if (cego) { c.globalAlpha = .4 + .6 * cego; carimbo(c, clarao(), x, y, 30 * R); c.globalAlpha = 1; }
   c.save(); c.translate(x, y); c.rotate(a);
-  const luz = c.createRadialGradient(0, 0, r, 0, 0, 62 * R);
+  const luz = c.createRadialGradient(0, 0, r, 0, 0, 62 * L);
   luz.addColorStop(0, `${tinta}70`); luz.addColorStop(1, `${tinta}00`);
-  c.fillStyle = luz; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 62 * R, -.5, .5); c.fill();
+  c.fillStyle = luz; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 62 * L, -.5, .5); c.fill();
   if (atirando) {
-    const tiro = c.createLinearGradient(r, 0, 130 * R, 0);
+    const tiro = c.createLinearGradient(r, 0, 130 * L, 0);
     tiro.addColorStop(0, '#fff6b8'); tiro.addColorStop(1, '#fff27a00');
-    c.strokeStyle = tiro; c.lineWidth = 3 * R; c.beginPath(); c.moveTo(r, 0); c.lineTo(130 * R, 0); c.stroke();
+    c.strokeStyle = tiro; c.lineWidth = 3 * R; c.beginPath(); c.moveTo(r, 0); c.lineTo(130 * L, 0); c.stroke();
     c.drawImage(clarao(), r - 2 * R, -11 * R, 22 * R, 22 * R);
   }
   // seta
@@ -209,6 +205,10 @@ export function jogador(c, { x, y, a, tinta, vida, sou, outroAndar, atirando, fe
   c.fillStyle = '#0b0a0e'; c.beginPath(); c.arc(x, y, r + 3 * R, 0, VOLTA); c.fill();
   if (sou) anel(c, x, y, r + 5 * R, '#fff', 2.5 * R);
   if (seguido) anel(c, x, y, r + 10 * R, '#ff7a45', 3 * R);
+  if (cego) {  // por fora dos outros aros, para não se confundir com o seu, que também é branco
+    const fora = r + (seguido ? 15 : 10.5) * R;
+    anel(c, x, y, fora, '#0b0a0e', 6 * R); anel(c, x, y, fora, '#fff', 4 * R, 1 - cego, 1);
+  }
   c.fillStyle = tinta; c.beginPath(); c.arc(x, y, r - 1.5 * R, 0, VOLTA); c.fill();
   c.fillStyle = outroAndar ? '#0b0a0eaa' : '#ffffff30';  // quem está em outro andar escurece
   c.beginPath(); c.arc(x - dx * R, y - dy * R - (outroAndar ? 0 : 3 * R), outroAndar ? r - 1.5 * R : r * .5, 0, VOLTA); c.fill();

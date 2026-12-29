@@ -10,6 +10,7 @@ EVENTOS = [*EFEITOS, *(fim for *_, fim in EFEITOS.values() if fim), "round_offic
 DEPOIS = 7 * 64  # o jogo segue 7 s depois de o round ser decidido
 PROJETEIS = {"CSmokeGrenadeProjectile": "smoke", "CFlashbangProjectile": "flash",
              "CHEGrenadeProjectile": "he", "CMolotovProjectile": "fogo", "CDecoyProjectile": "decoy"}
+CEGO = 1  # segundos; menos que isso não conta como cegado (o mesmo de analise.py)
 SEM_TIRO = "grenade|flashbang|molotov|decoy|knife|bayonet|c4"
 
 
@@ -90,6 +91,12 @@ def efeitos_do_round(eventos, inicio, fim):
     return saida
 
 
+def cegos_do_round(eventos, inicio, fim):
+    """[segundo, quem ficou cego, por quantos segundos] de cada flash que pegou alguém."""
+    return [[round((l["tick"] - inicio) / 64, 2), str(l["user_steamid"]), round(float(l["blind_duration"]), 2)]
+            for l in recorte(eventos, "player_blind", inicio, fim) if l["blind_duration"] > CEGO]
+
+
 def bomba_do_round(df, eventos, inicio, fim):
     """Onde a C4 caiu, foi plantada, quem tentou desarmar e como acabou."""
     def seg(tick):
@@ -125,7 +132,8 @@ def montar(df, eventos, granadas, inicio, decidido, fim):
     motivo = next((str(l.get("reason")) for l in recorte(eventos, "round_end", decidido, decidido)), "")
     return {"passo": PASSO / 64, "fim": (fim - inicio) / 64, "decidido": (decidido - inicio) / 64, "motivo": motivo,
             "quadros": quadros, "inventarios": [list(i) for i in inventarios], "efeitos": efeitos_do_round(eventos, inicio, fim),
-            "bomba": bomba_do_round(df, eventos, inicio, fim), "disparos": disparos, "voos": trajetos(granadas, inicio, fim)}
+            "bomba": bomba_do_round(df, eventos, inicio, fim), "disparos": disparos,
+            "cegos": cegos_do_round(eventos, inicio, fim), "voos": trajetos(granadas, inicio, fim)}
 
 
 def filtrar_granadas(g):

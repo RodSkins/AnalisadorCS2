@@ -13,6 +13,7 @@
   <nav class="menu" aria-label="Seções">
     <span class="grupo">Jogar</span>
     <button data-ir="inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>Início</span></button>
+    <button data-ir="biblioteca"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h8M8 16.5h5"/></svg><span>Partidas e demos</span></button>
     <button data-ir="mapas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13L9 17l6 3 6-2.5v-13L15 7zM9 4v13M15 7v13"/></svg><span>Mapas</span></button>
     <span class="grupo">Melhorar</span>
     <button data-ir="raiox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span>Raio-X</span></button>
@@ -44,8 +45,20 @@
     <div id="steam-aviso" class="aviso-steam" role="status"></div>
     <section id="agora" aria-label="O que fazer agora"></section>
     <section id="perfil" aria-label="Suas estatísticas"></section>
-    <h2>Suas partidas</h2>
+    <div class="entre"><h2>Suas últimas partidas</h2><button id="ver-todas" data-ir="biblioteca" hidden></button></div>
     <nav id="grade" class="grade" aria-label="Partidas"></nav>
+  </section>
+  <section id="biblioteca" hidden>
+    <header class="cab"><div><h1>Partidas e demos</h1><p id="biblioteca-resumo"></p></div>
+      <div class="botoes"><button id="biblioteca-ler" hidden></button><button id="biblioteca-procurar">Abrir demo do computador</button><button id="biblioteca-buscar" class="principal">Buscar na Steam</button></div></header>
+    <div id="biblioteca-aviso" class="aviso-steam" role="status"></div>
+    <div class="filtros"><div id="biblioteca-filtros" class="botoes" role="group" aria-label="Mostrar"></div><label>Mapa <select id="biblioteca-mapa"></select></label></div>
+    <p id="demos-aviso" class="nota erro" role="status"></p>
+    <div id="biblioteca-lista"></div>
+    <div class="cx disco"><h3>Espaço no disco</h3>
+      <p>Cada demo ocupa de 150 a 250 MB; a análise, menos de 1 MB. Ao apagar uma demo já analisada, as estatísticas, as dicas e o replay 2D continuam no aplicativo. Só não dá mais para abrir a partida no CS2.</p>
+      <label class="opcao">Apagar sozinho as demos já analisadas com mais de <select id="apagar-dias"><option value="0">nunca</option><option value="30">30 dias</option><option value="60">60 dias</option><option value="90">90 dias</option><option value="180">180 dias</option></select></label>
+      <p class="nota">Vale só para as demos baixadas da Steam.</p></div>
   </section>
   <section id="conta" class="conta" hidden>
     <header class="cab"><div><h1>Conta</h1></div></header>
@@ -78,12 +91,6 @@
       <div id="versao-aviso" class="aviso-steam" role="status"></div>
       <button id="versao-procurar">Procurar atualização</button> <button id="versao-atualizar" class="principal" hidden></button>
       <p class="nota">Baixa a versão mais nova do GitHub, instala e abre o aplicativo de novo. Seus dados continuam.</p></div>
-    <div class="cx"><h3>Demos no disco</h3>
-      <p id="demos-total"></p>
-      <p class="nota">Cada demo ocupa de 150 a 250 MB; a análise, menos de 1 MB. Ao apagar uma demo já analisada, as estatísticas, as dicas e o replay 2D continuam no aplicativo. Só não dá mais para abrir a partida no CS2.</p>
-      <label class="opcao">Apagar sozinho as demos já analisadas com mais de <select id="apagar-dias"><option value="0">nunca</option><option value="30">30 dias</option><option value="60">60 dias</option><option value="90">90 dias</option><option value="180">180 dias</option></select></label>
-      <p id="demos-aviso" class="nota erro" role="status"></p>
-      <div id="demos" class="demos"></div></div>
   </section>
   <section id="glossario" hidden>
     <header class="cab"><div><h1>Glossário</h1><p>O que cada sigla e cada número querem dizer. Nas outras telas, clique em qualquer nome sublinhado para ver a mesma explicação.</p></div>

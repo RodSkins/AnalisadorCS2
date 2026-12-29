@@ -1,6 +1,8 @@
 // Funções usadas por todas as telas.
 export const el = id => document.getElementById(id);
 export const esc = s => String(s).replace(/[&<>"']/g, x => `&#${x.charCodeAt(0)};`);
+/** Ícone de linha; `cheio` para os preenchidos. */
+export const svg = (d, classe = '') => `<svg class="ic ${classe}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 export const cor = nome => getComputedStyle(document.documentElement).getPropertyValue(`--${nome}`).trim();
 export const nomeMapa = m => { const n = m.replace('de_', ''); return n.charAt(0).toUpperCase() + n.slice(1); };
 // criar um formatador custa caro, e a tela inicial é conferida a cada poucos segundos: cada um é feito uma vez só
