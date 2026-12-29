@@ -207,7 +207,7 @@ export function utilitarias({ p, eu }, modo = 'total', extra = null) {
     ? [c('Cegou por flash', cada('cegados', 'flashes'), 2), c('Aliado por flash', cada('aliados_cegados', 'flashes'), 2), c('Tempo por cegado', cada('tempo_cego', 'cegados'), 1, ' s'),
       c('Flash que virou kill', u => u.flashes ? 100 * u.assist_flash / u.flashes : null, 0, '%'), c('Dano por HE', cada('dano_he', 'hes'), 1), c('Dano por molotov', cada('dano_fogo', 'molotovs'), 1), sobra]
     : [...['Flashes:flashes', 'Cegou:cegados', 'Seg. cego:tempo_cego', 'Cegou aliado:aliados_cegados', 'Assist. flash:assist_flash', 'Smokes:smokes', 'HEs:hes', 'Dano HE:dano_he', 'Molotovs:molotovs',
-      'Dano fogo:dano_fogo', 'Sobraram:perdidas'].map(x => { const [nome, k] = x.split(':'); return { nome, valor: y => y.util[k] }; }), sobra];
+      'Dano fogo:dano_fogo', 'Sobraram:perdidas'].map(x => { const [nome, k] = x.split(':'); return { nome, valor: y => y.util[k], folga: k === 'tempo_cego' }; }), sobra];
   const grupos = modo === 'media' ? [['Flash', 4], ['Explosiva (HE)', 1], ['Fogo', 1], ['Ao morrer', 1]] : [['Flash', 5], ['Smoke', 1], ['Explosiva (HE)', 2], ['Fogo', 2], ['Ao morrer', 2]];
   const nota = ({ util: u }) => u.dano_he + u.dano_fogo + 10 * u.cegados;
   return `<div class="escolha" role="group" aria-label="Contas">${[['total', 'Total da partida'], ['media', 'O que cada granada rendeu']].map(([k, nome]) => `<button data-modo-util="${k}" aria-pressed="${k === modo}">${nome}</button>`).join('')}</div>${
@@ -250,18 +250,18 @@ const par = (p, a, b) => p.duelos[a.sid]?.[b.sid] || { kills: 0, hs: 0, dano: 0,
 function contraTodos({ p, eu }, rivais, dele, extra) {
   const contra = extra?.completa ? extra.contra : null, d = (a, b) => contra[a.sid]?.[b.sid];
   const dano = Math.max(1, ...rivais.flatMap(x => [par(p, eu, x).dano, par(p, x, eu).dano]));
-  const barra = (v, cor) => `<td class="barra-dado" style="--pct:${(v / dano).toFixed(2)};--time:var(--${cor})">${v}</td>`;
-  const lado = (a, b, melhor) => `<td class="${melhor ? 'bom' : ''}">${a}</td><td>${b}</td>`, acerto = x => x?.tiros ? `${numero(100 * x.acertos / x.tiros, 0, '%')}` : '–';
+  const barra = (v, cor, classe = '') => `<td class="barra-dado ${classe}" style="--pct:${(v / dano).toFixed(2)};--time:var(--${cor})">${v}</td>`;
+  const lado = (a, b, melhor) => `<td class="inicio ${melhor ? 'bom' : ''}">${a}</td><td>${b}</td>`, acerto = x => x?.tiros ? `${numero(100 * x.acertos / x.tiros, 0, '%')}` : '–';
   const linhas = rivais.map(x => {
     const a = par(p, eu, x), b = par(p, x, eu);
     return `<tr class="${x === dele ? 'eu' : ''}"><td><button type="button" class="ver-rival" data-rival="${esc(x.sid)}" aria-pressed="${x === dele}" title="${esc(x.nome)}">${esc(x.nome)}</button></td>
-      ${lado(a.kills, b.kills, a.kills > b.kills)}${barra(a.dano, 'meu-time')}${barra(b.dano, 'adversario')}${lado(a.hs, b.hs)}${
+      ${lado(a.kills, b.kills, a.kills > b.kills)}${barra(a.dano, 'meu-time', 'inicio')}${barra(b.dano, 'adversario')}${lado(a.hs, b.hs)}${
       contra ? `${lado(acerto(d(eu, x)), acerto(d(x, eu)))}${lado(...[d(eu, x), d(x, eu)].map(y => y?.cegou ? `${y.cegou}x` : '0'))}` : ''}</tr>`;
   }).join('');
   const grupos = [['Kills', 'kill'], ['Dano'], ['Kills na cabeça', 'hs'], ...(contra ? [['Acerto à vista', 'a_vista'], ['Cegou', 'flash']] : [])];
   return `<div class="cx"><h2>Você contra cada adversário</h2><p class="nota">Clique num nome para ver as armas, a mira e as flashes entre vocês.</p><div class="rola"><table class="times contra-todos"><tr class="grupos"><th></th>${
     grupos.map(([nome, chave]) => `<th colspan="2" scope="colgroup">${chave ? termo(chave, nome) : nome}</th>`).join('')}</tr><tr><th scope="col">Adversário</th>${
-    grupos.map(() => '<th scope="col">Você</th><th scope="col">Rival</th>').join('')}</tr>${linhas}</table></div></div>`;
+    grupos.map(() => '<th scope="col" class="inicio">Você</th><th scope="col">Rival</th>').join('')}</tr>${linhas}</table></div></div>`;
 }
 
 export function duelos(ctx, extra = null) {

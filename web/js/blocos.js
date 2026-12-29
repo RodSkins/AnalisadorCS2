@@ -33,17 +33,22 @@ export const tabela = (cabecalho, linhas) => `<div class="rola"><table><tr>${cab
 
 /** Placar de um time. Coluna: { nome, valor(jogador), formato(valor, jogador) em HTML, limites: termo que dá a cor, maior: valor da barra cheia,
  *  topo: melhor valor da partida, que ganha a estrela, poucos(jogador): amostra pequena, fica em cinza }.
+ *  folga: título comprido, coluna mais larga.
  *  grupos: [nome, quantas colunas], para quando são muitas. */
 export function tabelaTime(nomeDoTime, meu, colunas, linhas, eu, grupos = null) {
+  // a primeira coluna de cada grupo leva a linha que separa os assuntos, do título até a última linha
+  const comecos = new Set((grupos || []).map((_, i) => grupos.slice(0, i).reduce((s, g) => s + g[1], 0))), inicio = i => comecos.has(i) ? 'inicio' : '';
   const corpo = linhas.map(x => `<tr class="${x.sid === eu ? 'eu' : ''}"><td title="${esc(x.nome)}">${meu ? esc(x.nome) : `<button type="button" class="ver-rival" data-rival="${esc(x.sid)}" title="Ver a mira e os duelos contra ${esc(x.nome)}">${esc(x.nome)}</button>`}</td>${
-    colunas.map(({ valor, formato, limites, maior, topo, poucos }) => {
+    colunas.map(({ valor, formato, limites, maior, topo, poucos }, i) => {
       const v = valor(x), falta = v === null || v === undefined, incerto = poucos?.(x), melhor = !incerto && !falta && v === topo;
-      return `<td class="${incerto ? 'incerto' : limites ? avaliar(limites, v) : ''} ${maior ? 'barra-dado' : ''}"${
+      return `<td class="${incerto ? 'incerto' : limites ? avaliar(limites, v) : ''} ${maior ? 'barra-dado' : ''} ${inicio(i)}"${
         maior ? ` style="--pct:${(Math.max(v || 0, 0) / maior).toFixed(2)}"` : ''}>${melhor ? '<i class="estrela" title="Melhor da partida">★</i>' : ''}${formato ? formato(v, x) : falta ? '–' : solto(v)}</td>`;
     }).join('')}</tr>`).join('');
+  // em tabela de largura fixa, só <col> alarga uma coluna que fica abaixo dos grupos
+  const larguras = `<colgroup><col>${colunas.map(c => `<col${c.folga ? ' class="folga"' : ''}>`).join('')}</colgroup>`;
   const alto = grupos ? `<tr class="grupos"><th></th>${grupos.map(([nome, q]) => `<th colspan="${q}" scope="colgroup">${nome}</th>`).join('')}</tr>` : '';
-  return `<div class="cx"><h2 class="${meu ? 'meu' : 'dele'}">${nomeDoTime}</h2><div class="rola"><table class="times ${colunas.length > 8 ? 'larga' : ''}" style="--time:var(--${meu ? 'meu-time' : 'adversario'})">${alto}<tr><th scope="col">Jogador</th>${
-    colunas.map(c => `<th scope="col">${rotuloDeColuna(c.nome)}</th>`).join('')}</tr>${corpo}</table></div></div>`;
+  return `<div class="cx"><h2 class="${meu ? 'meu' : 'dele'}">${nomeDoTime}</h2><div class="rola"><table class="times ${colunas.length > 8 ? 'larga' : ''}" style="--time:var(--${meu ? 'meu-time' : 'adversario'})">${larguras}${alto}<tr><th scope="col">Jogador</th>${
+    colunas.map((c, i) => `<th scope="col" class="${inicio(i)}">${rotuloDeColuna(c.nome)}</th>`).join('')}</tr>${corpo}</table></div></div>`;
 }
 /** Uma vez embaixo dos placares. */
 export const CORES_DO_PLACAR = '<p class="nota"><b class="bom">Verde ▲</b>: bom. <b class="medio">Amarelo</b>: razoável. <b class="ruim">Vermelho ▼</b>: a melhorar. <i class="estrela">★</i>: o melhor da partida. Clique no nome de uma coluna para ver o que ela quer dizer, ou no nome de um adversário para comparar a mira dele com a sua.</p>';

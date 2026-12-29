@@ -244,7 +244,7 @@ def utilitarias(jogadores, inicios, mortes, dano, cegos, tiros, perdidas):
     for sid in jogadores:
         armas = t[t["user_steamid"] == sid]["weapon"].astype(str)
         meus = c[c["attacker_steamid"] == sid]
-        inimigos = meus[meus["attacker_team_num"] != meus["user_team_num"]]
+        inimigos = meus[(meus["attacker_team_num"] != meus["user_team_num"]) & (meus["blind_duration"] > 1)]
         aliados = meus[(meus["attacker_team_num"] == meus["user_team_num"]) & (meus["user_steamid"] != sid)]
         dele = h[h["attacker_steamid"] == sid]
         arma_dano = dele["weapon"].astype(str)
@@ -255,7 +255,7 @@ def utilitarias(jogadores, inicios, mortes, dano, cegos, tiros, perdidas):
             "smokes": int(armas.str.contains("smoke").sum()),
             "hes": int(armas.str.contains("hegrenade").sum()),
             "molotovs": int(armas.str.contains("molotov|incgrenade").sum()),
-            "cegados": int((inimigos["blind_duration"] > 1).sum()),
+            "cegados": len(inimigos),
             "tempo_cego": round(float(inimigos["blind_duration"].sum()), 1),
             "aliados_cegados": int((aliados["blind_duration"] > 1).sum()),
             "assist_flash": len(flash),

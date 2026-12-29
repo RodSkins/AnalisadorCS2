@@ -231,7 +231,12 @@ th:first-child, td:first-child { text-align: left; } td:first-child { font-famil
 td select { min-width: 130px; font-family: var(--fonte); }
 .times { table-layout: fixed; min-width: 780px; margin: 0; } .times.larga { min-width: 980px; } .times.larga td { padding-inline: 5px; }
 .times th { padding: 8px 4px; font-size: 13px; } .times td { padding: 10px 8px; } .times th:first-child { width: 17%; } .times :is(th, td):first-child, .times.larga td:first-child { padding-left: 14px; }
-.times .grupos th { color: var(--texto); text-align: center; border-bottom: 1px solid var(--borda); } .times .grupos th + th { border-left: 1px solid var(--borda); }
+/* título e números no meio da coluna; ★ e ▲ não ocupam lugar, para o número não sair do meio */
+.times :is(th, td):not(:first-child) { text-align: center; }
+.times td .estrela { display: inline-block; width: 13px; margin: 0 2px 0 -15px; } .times :is(td.bom, td.ruim)::after { content: "▲"; display: inline-block; width: 11px; margin: 0 -13px 0 2px; } .times td.ruim::after { content: "▼"; }
+.times .grupos th { color: var(--texto); font-size: 14px; } .times .grupos th + th { background-color: var(--painel-2); border-bottom: 2px solid var(--texto-2); }
+.times .folga { width: 9.5%; }
+.times .inicio, .times .grupos th + th { border-left: 1px solid color-mix(in srgb, var(--texto-2) 45%, transparent); }
 .times tr.eu td { background-color: var(--destaque-fundo); } .times tr.eu td:first-child { box-shadow: inset 4px 0 var(--destaque); font-weight: 600; }
 td.bom::after { content: " ▲"; font-size: 11px; vertical-align: 2px; } td.ruim::after { content: " ▼"; font-size: 11px; vertical-align: 2px; }
 .times .ver-rival { display: block; max-width: 100%; min-height: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline var(--texto-2) 1px; text-underline-offset: 4px; } .times .ver-rival:hover { text-decoration-color: var(--destaque); }

@@ -88,7 +88,7 @@ const ROTULOS = {
   Kills: ['kill', 'Kills'], 'Kills por round': ['kill', 'Kills por round'], 'Assist.': ['assist', 'Assist.'], Mortes: ['morte', 'Mortes'],
   '2K': ['multi', '2 kills', '2K'],
   Trocas: ['troca', 'Trocas'], Cegados: ['flash', 'Adversários cegados'],
-  Flashes: ['flash', 'Jogou'], Cegou: ['flash', 'Cegou'], 'Seg. cego': ['flash', 'Tempo cego', 'segundos'], 'Cegou aliado': ['flash', 'Cegou aliado'], 'Assist. flash': ['assist', 'Ajudou numa kill'],
+  Flashes: ['flash', 'Jogou'], Cegou: ['flash', 'Cegou'], 'Seg. cego': ['flash', 'Tempo que cegou adversários', 'segundos'], 'Cegou aliado': ['flash', 'Cegou aliado'], 'Assist. flash': ['assist', 'Ajudou numa kill'],
   Smokes: ['smoke', 'Jogou'], HEs: ['he', 'Jogou'], 'Dano HE': ['he', 'Dano'], Molotovs: ['molotov', 'Jogou'], 'Dano fogo': ['molotov', 'Dano'], Sobraram: ['sobrou', 'Granadas sem usar'],
   '1º tiro de rifle parado': ['parado_rifle', 'Primeiro tiro de rifle parado'], '1º tiro parado %': ['parado_rifle', 'Primeiro tiro parado (%)'], Parado: ['parado_rifle', 'Parado'], 'Tiro parado': ['parado'],
   'Ajuste de mira (aprox.)': ['ajuste'], 'Distância da mira até a cabeça': ['mira', 'Distância da mira até a cabeça'],
