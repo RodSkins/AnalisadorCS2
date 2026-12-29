@@ -62,7 +62,7 @@ def analisar(caminho):
     fins = analise.evento(eventos, "round_end", ["tick", "winner"])
     fim = replay.fins_dos_rounds(inicios, eventos)
 
-    vistos = mecanica.contatos(p, inicios, fim)
+    vistos, vendo = mecanica.contatos(p, inicios, fim)
     lista_duelos = mecanica.lances(inicios, tiros, dano, mortes)
     atiradores = {str(s) for s in [*tiros["user_steamid"], *dano["attacker_steamid"]] if pd.notna(s)}
     lances = {s: avancado.lances(s, inicios, dano, tiros) for s in atiradores}
@@ -114,7 +114,7 @@ def analisar(caminho):
     partida = {"mapa": mapa, "radar": mapas.radar(mapa), "inicios": inicios, "pontos": pontos,
                "vencedores": [vencedores.get(n) for n in range(len(inicios))],
                "jogadores": jogadores, "mortes": lista, "duelos": analise.duelos(inicios, mortes, dano)}
-    medidas = mecanica.montar(eventos, inicios, fim, quadros, mortes, dano, cegos, tiros, lista_duelos, vistos)
+    medidas = mecanica.montar(eventos, inicios, fim, quadros, mortes, dano, cegos, tiros, lista_duelos, vistos, vendo)
     for x in jogadores:
         x["pontuacao"] = medidas["pontuacao"].get(x["sid"])
     return partida, [replay.montar(quadros, eventos, granadas, a, *b) for a, b in zip(inicios, fim)], medidas

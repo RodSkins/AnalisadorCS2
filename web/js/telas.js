@@ -154,79 +154,117 @@ export function comandosDoJogo(id, tick) {
     2. Depois, cole para pular até o lance:<code>demo_gototick ${tick}; demoui</code></div>`;
 }
 
-// ---- Visão geral e Detalhes
+// ---- Visão geral (Detalhes fica em detalhes.js)
 
-function placar({ p, eu }, colunas, ordem, grupos) {
-  return [eu.time, 1 - eu.time].map(t => tabelaTime(`${t === eu.time ? 'Seu time' : 'Adversários'}: ${p.pontos[t]}`, t === eu.time, colunas,
-    p.jogadores.filter(x => x.time === t).sort((a, b) => b[ordem] - a[ordem]), eu.sid, grupos)).join('') + CORES_DO_PLACAR;
+/** Os dois times. `ordem`: chave ou função. Coluna como em tabelaTime(), com `melhor` 1 (maior) ou -1 (menor) para a estrela e `barra`. */
+export function placar({ p, eu }, colunas, ordem, grupos) {
+  const chave = typeof ordem === 'function' ? ordem : x => x[ordem];
+  const prontas = colunas.map(c => {
+    const valores = p.jogadores.filter(x => !c.poucos?.(x)).map(c.valor).filter(v => typeof v === 'number');
+    // sem ninguém se destacando (todos em zero, ou quase todos iguais), não há estrela
+    const topo = !c.melhor || !valores.length ? undefined : c.melhor > 0 ? Math.max(...valores) : Math.min(...valores);
+    return { ...c, maior: c.barra ? Math.max(1e-9, ...p.jogadores.map(x => c.valor(x) || 0)) : 0,
+      topo: (c.melhor > 0 && !topo) || valores.filter(v => v === topo).length > 2 ? undefined : topo };
+  });
+  return [eu.time, 1 - eu.time].map(t => tabelaTime(`${t === eu.time ? 'Seu time' : 'Adversários'}: ${p.pontos[t]}`, t === eu.time, prontas,
+    p.jogadores.filter(x => x.time === t).sort((a, b) => chave(b) - chave(a)), eu.sid, grupos)).join('') + CORES_DO_PLACAR;
 }
 
 export function visaoGeral(ctx) {
   const { jogadores } = ctx.p;
-  const col = (nome, k, formato, limites) => [nome, x => x[k], formato, limites, Math.max(...jogadores.map(x => x[k])) || 1];
+  const col = (nome, k, formato, limites) => ({ nome, valor: x => x[k], formato, limites, melhor: 1, barra: true });
   const podio = [...jogadores].sort((a, b) => b.rating - a.rating).slice(0, 3).map((x, i) =>
     `<div class="cx podio entre"><div><div class="rot">${i + 1}º melhor da partida</div><b>${esc(x.nome)}</b></div><div class="nota-redonda" title="Rating">${numero(x.rating, 2)}</div></div>`).join('');
   const comPremier = jogadores.some(x => x.pontuacao?.tipo === 11 && x.pontuacao.antes);
-  return `<div class="fila">${podio}</div>${placar(ctx, [...(comPremier ? [['Premier', x => x.pontuacao?.antes || 0, v => v ? premier(v) : '–']] : []), col('Rating', 'rating', fixo(2), 'rating'), col('K/D', 'kd', fixo(2), 'kd'),
+  return `<div class="fila">${podio}</div>${placar(ctx, [...(comPremier ? [{ nome: 'Premier', valor: x => x.pontuacao?.antes || 0, formato: v => v ? premier(v) : '–' }] : []), col('Rating', 'rating', fixo(2), 'rating'), col('K/D', 'kd', fixo(2), 'kd'),
     col('ADR', 'adr', fixo(0), 'adr'), col('KAST', 'kast', porcento, 'kast'), col('Dano util.', 'dano_util')], 'rating')}${AVISO_RATING}`;
-}
-
-export function detalhes(ctx) {
-  const { p, eu } = ctx, col = (nome, k, formato, limites) => [nome, x => x[k], formato, limites];
-  const armas = {};
-  for (const m of p.mortes) if (m.de === eu.sid && m.inimigo) armas[m.arma] = (armas[m.arma] || 0) + 1;
-  const { parado, angulo, tiros } = eu.mira;
-  return `${placar(ctx, [col('Kills', 'kills'), col('Assist.', 'assist'), col('Mortes', 'mortes'),
-    col('+/-', 'saldo', v => (v >= 0 ? '+' : '') + v, [1, 0]), col('HS', 'hs', porcento), col('2K', 'm2'), ['3K+', x => x.m3 + x.m4 + x.m5],
-    col('1ª kill', 'abertura_ganha'), col('1ª morte', 'abertura_perdida'), col('Trocas', 'trocas_feitas'),
-    col('Cegados', 'inimigos_cegados'), col('Gran.', 'granadas')], 'kills', [['Kills e mortes', 5], ['Rounds fortes', 2], ['Primeiro duelo', 2], ['Ajuda ao time', 3]])}
-    <h2>Mira de ${esc(eu.nome)}</h2><div class="colunas"><div class="cx">${medida('parado_rifle', parado, 'das rajadas de rifle começaram com o jogador parado')}</div>
-    <div class="cx">${medida('ajuste', angulo, `da mira até o adversário, 0,5 s antes do primeiro dano. ${qtd(tiros, 'rajada')} no total`)}</div></div>
-    ${Object.keys(armas).length ? barrasDeArmas(armas) : ''}`;
 }
 
 // ---- Utilitárias e Duelos
 
-export function utilitarias({ p, eu }) {
-  const colunas = [['Flashes', 'flashes'], ['Cegou', 'cegados'], ['Seg. cego', 'tempo_cego'], ['Cegou aliado', 'aliados_cegados'],
-    ['Assist. flash', 'assist_flash'], ['Smokes', 'smokes'], ['HEs', 'hes'], ['Dano HE', 'dano_he'], ['Molotovs', 'molotovs'],
-    ['Dano fogo', 'dano_fogo'], ['Sobraram', 'perdidas']].map(([nome, k]) => [nome, x => x.util[k]]);
+const TIPOS = [['flash', 'Flashes', 'flashes'], ['he', 'HEs', 'hes'], ['smoke', 'Smokes', 'smokes'], ['fogo', 'Molotovs', 'molotovs']];
+/** Quantas granadas de cada tipo o time jogou, numa barra só. */
+function barraDeGranadas(jogadores) {
+  const partes = TIPOS.map(([classe, nome, k]) => [classe, nome, jogadores.reduce((s, x) => s + x.util[k], 0)]), total = partes.reduce((s, x) => s + x[2], 0);
+  return total ? `<div class="granadas"><b>${qtd(total, 'granada')}</b><div>${partes.filter(x => x[2]).map(([classe, nome, q]) =>
+    `<span class="g-${classe}" style="flex:${q}" title="${nome}: ${q} (${Math.round(100 * q / total)}%)"><b>${q}</b> ${nome}</span>`).join('')}</div></div>` : '';
+}
+
+/** `modo`: 'total' ou 'media' (o que cada granada rendeu); `extra`: rota detalhes, para o dinheiro que sobrou. */
+export function utilitarias({ p, eu }, modo = 'total', extra = null) {
+  const cada = (a, b) => u => u[b] ? u[a] / u[b] : null, c = (nome, valor, casas = 0, fim = '') => ({ nome, valor: x => valor(x.util, x), formato: v => numero(v, casas, fim) });
+  const sobra = { nome: 'Dinheiro parado', valor: x => extra?.sobras?.[x.sid] ?? null, formato: v => v === null ? '–' : `$${numero(v)}` };
+  const colunas = modo === 'media'
+    ? [c('Cegou por flash', cada('cegados', 'flashes'), 2), c('Aliado por flash', cada('aliados_cegados', 'flashes'), 2), c('Tempo por cegado', cada('tempo_cego', 'cegados'), 1, ' s'),
+      c('Flash que virou kill', u => u.flashes ? 100 * u.assist_flash / u.flashes : null, 0, '%'), c('Dano por HE', cada('dano_he', 'hes'), 1), c('Dano por molotov', cada('dano_fogo', 'molotovs'), 1), sobra]
+    : [...['Flashes:flashes', 'Cegou:cegados', 'Seg. cego:tempo_cego', 'Cegou aliado:aliados_cegados', 'Assist. flash:assist_flash', 'Smokes:smokes', 'HEs:hes', 'Dano HE:dano_he', 'Molotovs:molotovs',
+      'Dano fogo:dano_fogo', 'Sobraram:perdidas'].map(x => { const [nome, k] = x.split(':'); return { nome, valor: y => y.util[k] }; }), sobra];
+  const grupos = modo === 'media' ? [['Flash', 4], ['Explosiva (HE)', 1], ['Fogo', 1], ['Ao morrer', 1]] : [['Flash', 5], ['Smoke', 1], ['Explosiva (HE)', 2], ['Fogo', 2], ['Ao morrer', 2]];
   const nota = ({ util: u }) => u.dano_he + u.dano_fogo + 10 * u.cegados;
-  return [eu.time, 1 - eu.time].map(t => tabelaTime(t === eu.time ? 'Seu time' : 'Adversários', t === eu.time, colunas,
-    p.jogadores.filter(x => x.time === t).sort((a, b) => nota(b) - nota(a)), eu.sid,
-    [['Flash', 5], ['Smoke', 1], ['Explosiva (HE)', 2], ['Fogo', 2], ['Sobraram', 1]])).join('')
-    + '<p class="nota">Do jogador que mais rendeu com granadas para o que menos rendeu. Clique no nome de uma coluna para ver o que ela quer dizer, ou no de um adversário para ver a mira dele.</p>';
+  return `<div class="escolha" role="group" aria-label="Contas">${[['total', 'Total da partida'], ['media', 'O que cada granada rendeu']].map(([k, nome]) => `<button data-modo-util="${k}" aria-pressed="${k === modo}">${nome}</button>`).join('')}</div>${
+    [eu.time, 1 - eu.time].map(t => { const time = p.jogadores.filter(x => x.time === t);
+      return barraDeGranadas(time) + tabelaTime(t === eu.time ? 'Seu time' : 'Adversários', t === eu.time, colunas, time.sort((a, b) => nota(b) - nota(a)), eu.sid, grupos); }).join('')
+  }<p class="nota">Do jogador que mais rendeu com granadas para o que menos rendeu. Clique no nome de uma coluna para ver o que ela quer dizer, ou no de um adversário para ver a mira dele.</p>`;
 }
 
-// de onde vem cada medida de mira: [termo, menor é melhor, o que foi contado, valor na análise da partida (as outras vêm do Raio-X)]
-const MIRA = [['parado', false, 'duelo'], ['mira', true, 'contato'], ['reacao', true, 'contato'], ['inicio', false, 'bala'], ['recuo', false, 'bala'],
+// de onde vem cada medida de mira: [termo, menor é melhor, o que foi contado, valor na análise da partida (as outras vêm da rota detalhes)]
+const MIRA = [['a_vista', false, 'tiro'], ['cabeca', false, 'acerto'], ['ate_acertar', true, 'contato'], ['parado', false, 'duelo'], ['mira', true, 'contato'], ['reacao', true, 'contato'], ['inicio', false, 'bala'], ['recuo', false, 'bala'],
   ['parado_rifle', false, 'rajada', x => [x.mira.parado, x.mira.tiros, 15]], ['ajuste', true, '', x => [x.mira.angulo]], ['hs', false, 'kill', x => [x.kills ? x.hs : null, x.kills, 10]]];
-/** A mira dos dois na partida, lado a lado. `raiox`: rota mira; null enquanto carrega, {} quando a análise não tem. */
-export function miras(eu, dele, raiox = null) {
-  const linhas = MIRA.filter(([, , , daPartida]) => daPartida || raiox?.[eu.sid]).map(([chave, menor, unidade, daPartida]) => {
-    const dois = [eu, dele].map(x => daPartida ? daPartida(x) : raiox[x.sid]?.[chave] ?? [null, 0, 1]);
-    // só aponta o melhor quando os dois têm lances suficientes
-    const vale = dois.every(([v, q, minimo]) => v !== null && !(q < minimo)), [a, b] = dois.map(x => x[0]), melhor = !vale || a === b ? -1 : a < b === menor ? 0 : 1;
-    return [{ html: termo(chave) }, ...dois.map(([v, q, minimo], i) => ({ classe: i === melhor ? 'bom' : '',
-      html: `<b>${comUnidade(chave, v)}</b>${i === melhor ? ' ▲' : ''}${unidade && v !== null ? `<small>${qtd(q, unidade)}${q < minimo ? ', poucos' : ''}</small>` : ''}` }))];
-  });
-  return `<div class="cx miras"><h2>Mira: você e ${esc(dele.nome)}</h2><p class="nota">Nesta partida, contra todos os adversários. <b class="bom">▲</b> é quem foi melhor; com poucos lances, ninguém é apontado.</p>
-    ${tabela(['Medida', 'Você', esc(dele.nome)], linhas)}${raiox && !raiox[eu.sid] ? '<p class="nota">As outras medidas precisam da demo: esta partida foi analisada antes do Raio-X existir e a demo já foi apagada.</p>' : ''}</div>`;
+/** Uma linha da comparação. `dois`: [valor, amostras, mínimo] de cada um; só aponta o melhor quando os dois têm lances suficientes. */
+function linhaDeMira(chave, menor, unidade, dois) {
+  const vale = dois.every(([v, q, minimo]) => v !== null && !(q < minimo)), [a, b] = dois.map(x => x[0]), melhor = !vale || a === b ? -1 : a < b === menor ? 0 : 1;
+  return [{ html: termo(chave) }, ...dois.map(([v, q, minimo], i) => ({ classe: i === melhor ? 'bom' : '',
+    html: `<b>${comUnidade(chave, v)}</b>${unidade && v !== null ? `<small>${qtd(q, unidade)}${q < minimo ? ', poucos' : ''}</small>` : ''}` }))];
+}
+/** A mira dos dois na partida, lado a lado. `extra`: rota detalhes; null enquanto carrega. */
+function miras(eu, dele, extra) {
+  const tem = extra?.mira?.[eu.sid];
+  const linhas = MIRA.filter(([chave, , , daPartida]) => daPartida || tem?.[chave]).map(([chave, menor, unidade, daPartida]) =>
+    linhaDeMira(chave, menor, unidade, [eu, dele].map(x => daPartida ? daPartida(x) : extra.mira[x.sid]?.[chave] ?? [null, 0, 1])));
+  return `<div class="cx miras"><h2>Mira na partida toda</h2><p class="nota">Contra todos os adversários. <b class="bom">▲</b> é quem foi melhor; com poucos lances, ninguém é apontado.</p>
+    ${tabela(['Medida', 'Você', esc(dele.nome)], linhas)}${extra && !tem && !extra.erro ? '<p class="nota">As outras medidas precisam da demo: esta partida foi analisada antes do Raio-X existir e a demo já foi apagada.</p>' : ''}</div>`;
+}
+/** Só o que aconteceu entre os dois: acerto, rapidez e flashes. */
+function entreVoces(eu, dele, extra) {
+  if (!extra?.completa) return '';
+  const dois = [[eu, dele], [dele, eu]].map(([a, b]) => extra.contra[a.sid]?.[b.sid] || { tiros: 0, acertos: 0, mira: null, ate_acertar: null, cegou: 0, tempo_cego: 0, cego_morreu: 0 });
+  const flash = (nome, f) => [{ html: nome }, ...dois.map(d => ({ html: f(d) }))];
+  return `<div class="cx miras"><h2>Só entre vocês</h2><p class="nota">São poucos lances: serve para entender esta partida, não para comparar os dois.</p>${tabela(['Medida', 'Você', esc(dele.nome)], [
+    linhaDeMira('a_vista', false, '', dois.map(d => [d.tiros ? 100 * d.acertos / d.tiros : null])).map((x, i) => i ? { ...x, html: x.html + (dois[i - 1].tiros ? `<small>${dois[i - 1].acertos} de ${qtd(dois[i - 1].tiros, 'tiro')}</small>` : '') } : x),
+    linhaDeMira('ate_acertar', true, '', dois.map(d => [d.ate_acertar])), linhaDeMira('mira', true, '', dois.map(d => [d.mira])),
+    flash(`${termo('flash', 'Vezes que cegou')} o outro`, d => `<b>${d.cegou}</b>${d.cegou ? `<small>${numero(d.tempo_cego, 1)} s no total</small>` : ''}`),
+    flash('O outro morreu ainda cego', d => `<b>${d.cego_morreu}</b>`)])}</div>`;
 }
 
-export function duelos({ p, eu, rival }) {
-  const rivais = p.jogadores.filter(x => x.time !== eu.time).sort((a, b) => a.nome.localeCompare(b.nome));
+const par = (p, a, b) => p.duelos[a.sid]?.[b.sid] || { kills: 0, hs: 0, dano: 0, armas: {} };
+/** Você contra cada adversário; clicar num nome abre os detalhes embaixo. */
+function contraTodos({ p, eu }, rivais, dele, extra) {
+  const contra = extra?.completa ? extra.contra : null, d = (a, b) => contra[a.sid]?.[b.sid];
+  const dano = Math.max(1, ...rivais.flatMap(x => [par(p, eu, x).dano, par(p, x, eu).dano]));
+  const barra = (v, cor) => `<td class="barra-dado" style="--pct:${(v / dano).toFixed(2)};--time:var(--${cor})">${v}</td>`;
+  const lado = (a, b, melhor) => `<td class="${melhor ? 'bom' : ''}">${a}</td><td>${b}</td>`, acerto = x => x?.tiros ? `${numero(100 * x.acertos / x.tiros, 0, '%')}` : '–';
+  const linhas = rivais.map(x => {
+    const a = par(p, eu, x), b = par(p, x, eu);
+    return `<tr class="${x === dele ? 'eu' : ''}"><td><button type="button" class="ver-rival" data-rival="${esc(x.sid)}" aria-pressed="${x === dele}" title="${esc(x.nome)}">${esc(x.nome)}</button></td>
+      ${lado(a.kills, b.kills, a.kills > b.kills)}${barra(a.dano, 'meu-time')}${barra(b.dano, 'adversario')}${lado(a.hs, b.hs)}${
+      contra ? `${lado(acerto(d(eu, x)), acerto(d(x, eu)))}${lado(...[d(eu, x), d(x, eu)].map(y => y?.cegou ? `${y.cegou}x` : '0'))}` : ''}</tr>`;
+  }).join('');
+  const grupos = [['Kills', 'kill'], ['Dano'], ['Kills na cabeça', 'hs'], ...(contra ? [['Acerto à vista', 'a_vista'], ['Cegou', 'flash']] : [])];
+  return `<div class="cx"><h2>Você contra cada adversário</h2><p class="nota">Clique num nome para ver as armas, a mira e as flashes entre vocês.</p><div class="rola"><table class="times contra-todos"><tr class="grupos"><th></th>${
+    grupos.map(([nome, chave]) => `<th colspan="2" scope="colgroup">${chave ? termo(chave, nome) : nome}</th>`).join('')}</tr><tr><th scope="col">Adversário</th>${
+    grupos.map(() => '<th scope="col">Você</th><th scope="col">Ele</th>').join('')}</tr>${linhas}</table></div></div>`;
+}
+
+export function duelos(ctx, extra = null) {
+  const { p, eu, rival } = ctx, rivais = p.jogadores.filter(x => x.time !== eu.time).sort((a, b) => a.nome.localeCompare(b.nome));
   if (!rivais.length) return '<p class="nota">Nenhum adversário nesta demo.</p>';
-  const par = (a, b) => p.duelos[a.sid]?.[b.sid] || { kills: 0, hs: 0, dano: 0, armas: {} };
   // começa por quem mais matou você
-  const porPerigo = rivais.toSorted((a, b) => par(b, eu).kills - par(a, eu).kills);
-  const dele = rivais.find(x => x.sid === rival) || porPerigo[0];
-  const armas = (quem, d) => `<div><h2>${quem === eu ? 'Com que arma você matou' : 'Com que arma ele matou você'}</h2>${
-    Object.keys(d.armas).length ? barrasDeArmas(d.armas) : '<p class="nota">Nenhuma kill.</p>'}</div>`;
-  const da = par(eu, dele), db = par(dele, eu);
-  return `<div class="escolha" role="group" aria-label="Adversário: suas kills x kills dele">${porPerigo.map(x =>
-    `<button data-rival="${x.sid}" aria-pressed="${x === dele}">${esc(x.nome)} <b>${par(eu, x).kills} x ${par(x, eu).kills}</b></button>`).join('')}</div>
-    ${confronto(eu.nome, dele.nome, da, db)}<div data-miras="${esc(dele.sid)}">${miras(eu, dele)}</div><div class="colunas">${armas(eu, da)}${armas(dele, db)}</div>`;
+  const porPerigo = rivais.toSorted((a, b) => par(p, b, eu).kills - par(p, a, eu).kills);
+  const dele = rivais.find(x => x.sid === rival) || porPerigo[0], da = par(p, eu, dele), db = par(p, dele, eu);
+  const armas = (d, titulo) => Object.keys(d.armas).length ? barrasDeArmas(d.armas, titulo) : `<div class="cx"><h3>${esc(titulo)}</h3><p class="nota">Nenhuma kill.</p></div>`;
+  const perto = entreVoces(eu, dele, extra), geral = miras(eu, dele, extra);
+  return `${contraTodos(ctx, porPerigo, dele, extra)}${confronto(eu.nome, dele.nome, da, db)}
+    <div class="colunas">${armas(da, 'Com que arma você matou')}${armas(db, 'Com que arma ele matou você')}</div>${perto ? `<div class="colunas">${perto}${geral}</div>` : geral}`;
 }
 
 // ---- Round a round

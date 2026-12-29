@@ -3,6 +3,7 @@ import { dataHora, el, esc, fundoDoMapa, ler, LUGARES, mandar, nomeMapa, qtd } f
 import * as telas from './telas.js';
 import { agora, perfil, tendencia } from './perfil.js';
 import { clutches, clutchesGerais } from './clutches.js';
+import { detalhes } from './detalhes.js';
 import { treino } from './treino.js';
 import { escolherAba, montarRaiox } from './raiox.js';
 import { mapas } from './mapas.js';
@@ -12,10 +13,10 @@ import { partidasEDemos } from './partidas.js';
 import { esquecerNumeros, guardarMedidas, guardarPerfil, ligarTermos, listaDeTermos } from './termos.js';
 
 const ABAS = [
-  ['Sua partida', abaSuaPartida], ['Visão geral', telas.visaoGeral], ['Detalhes', telas.detalhes], ['Utilitárias', telas.utilitarias],
-  ['Duelos', abaDuelos], ['Round a round', telas.roundARound], ['Clutches', abaClutches], ['Mapa', abaMapa], ['Replay 2D', abaReplay],
+  ['Sua partida', abaSuaPartida], ['Visão geral', telas.visaoGeral], ['Detalhes', c => abaDetalhes(c)], ['Utilitárias', c => abaUtilitarias(c)],
+  ['Duelos', c => abaDuelos(c)], ['Round a round', telas.roundARound], ['Clutches', abaClutches], ['Mapa', abaMapa], ['Replay 2D', abaReplay],
 ];
-const REPLAY = ABAS.findIndex(a => a[1] === abaReplay), ROUNDS = ABAS.findIndex(a => a[1] === telas.roundARound), DUELOS = ABAS.findIndex(a => a[1] === abaDuelos);
+const REPLAY = ABAS.findIndex(a => a[1] === abaReplay), ROUNDS = ABAS.findIndex(a => a[1] === telas.roundARound), DUELOS = ABAS.findIndex(a => a[0] === 'Duelos');
 
 let estado = null;      // resposta de /api/estado
 let ctx = null;         // partida aberta: { id, arquivo, data, p, eu, historico, rival, round, roundVisto }
@@ -362,15 +363,24 @@ function abaSuaPartida(c) {
   }
 }
 
-/** A mira completa vem do Raio-X, que pode levar um instante: a aba aparece antes com o que já está na partida. */
-function abaDuelos(c) {
-  el('painel').innerHTML = telas.duelos(c);
-  const lugar = el('painel').querySelector('[data-miras]');
-  if (!lugar) return;
-  const dele = c.p.jogadores.find(x => x.sid === lugar.dataset.miras);
-  c.miras ??= ler('mira', { id: c.id });
-  c.miras.then(r => { lugar.innerHTML = telas.miras(c.eu, dele, r); }, erro => { c.miras = null; console.error(erro); });
+/** Desenha já com o que está na partida e de novo quando chega a rota detalhes, pedida uma vez por partida. */
+function comDetalhes(c, desenhar) {
+  const minha = vezTela;
+  el('painel').innerHTML = desenhar(c.extra ?? null);
+  if (c.extra) return;
+  const chegou = extra => {
+    if (minha !== vezTela) return;
+    const d = document.activeElement?.dataset || {}, foco = ['rival', 'parte', 'modoUtil'].find(k => k in d);
+    el('painel').innerHTML = desenhar(extra);
+    if (foco) focar(`[data-${foco === 'modoUtil' ? 'modo-util' : foco}="${d[foco]}"]`);
+  };
+  c.pedido ??= ler('detalhes', { id: c.id });
+  c.pedido.then(r => { c.extra = r; chegou(r); }, erro => { c.pedido = null; console.error(erro); chegou({ erro: erro.message }); });
 }
+let parteAberta = 'geral', ladoAbertura = 0, modoUtil = 'total';  // valem enquanto o app está aberto
+const abaDetalhes = c => comDetalhes(c, extra => detalhes(c, parteAberta, ladoAbertura, extra));
+const abaUtilitarias = c => comDetalhes(c, extra => telas.utilitarias(c, modoUtil, extra));
+const abaDuelos = c => comDetalhes(c, extra => telas.duelos(c, extra));
 
 async function abaClutches(c) {
   const minha = vezTela, painel = el('painel');
@@ -378,7 +388,8 @@ async function abaClutches(c) {
   try {
     const dela = await (c.clutches ??= ler('clutches', { id: c.id }));
     if (minha !== vezTela) return;
-    painel.innerHTML = clutches(c, dela);
+    painel.innerHTML = clutches(c, dela, c.ladoClutch);
+    if (c.ladoClutch !== undefined) focar(`[data-lado-clutch="${c.ladoClutch}"]`);
     const geral = await ler('clutches', { jogador: c.eu.sid });
     if (minha === vezTela) painel.querySelector('[data-geral]').innerHTML = clutchesGerais(geral);
   } catch (erro) {
@@ -451,6 +462,10 @@ el('painel').onclick = ev => {
     if (!jaNaAba) el('principal').scrollTop = 0;
     focar(`[data-rival="${ctx.rival}"]`);
   }
+  else if (b.dataset.parte) { parteAberta = b.dataset.parte; mostrar(); focar(`[data-parte="${parteAberta}"]`); }
+  else if (b.dataset.lado) { ladoAbertura = +b.dataset.lado; mostrar(); focar(`[data-lado="${ladoAbertura}"]`); }
+  else if (b.dataset.ladoClutch) { ctx.ladoClutch = +b.dataset.ladoClutch; mostrar(); }
+  else if (b.dataset.modoUtil) { modoUtil = b.dataset.modoUtil; mostrar(); focar(`[data-modo-util="${modoUtil}"]`); }
   else if (b.dataset.clutch) abrirNoReplay(b.dataset.clutch, +b.dataset.noRound, +b.dataset.noSeg);
   else if (b.dataset.medida) {
     for (const x of el('painel').querySelectorAll('[data-medida]')) x.setAttribute('aria-pressed', x === b);

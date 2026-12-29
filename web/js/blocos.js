@@ -31,26 +31,27 @@ export const explica = (texto, nome = 'Como isto é medido') => `<details class=
 export const tabela = (cabecalho, linhas) => `<div class="rola"><table><tr>${cabecalho.map(c => `<th scope="col">${rotuloDeColuna(c)}</th>`).join('')}</tr>${
   linhas.map(l => `<tr>${l.map(v => `<td class="${v?.classe ?? ''}">${v?.html ?? esc(solto(v))}</td>`).join('')}</tr>`).join('')}</table></div>`;
 
-// colunas: [cabeçalho, valor(jogador), formato, termo que dá a cor (ou [bom, ruim], ou null), maior valor para a barra ou null]
-// grupos: [nome, quantas colunas], para quando são muitas
+/** Placar de um time. Coluna: { nome, valor(jogador), formato(valor, jogador) em HTML, limites: termo que dá a cor, maior: valor da barra cheia,
+ *  topo: melhor valor da partida, que ganha a estrela, poucos(jogador): amostra pequena, fica em cinza }.
+ *  grupos: [nome, quantas colunas], para quando são muitas. */
 export function tabelaTime(nomeDoTime, meu, colunas, linhas, eu, grupos = null) {
   const corpo = linhas.map(x => `<tr class="${x.sid === eu ? 'eu' : ''}"><td title="${esc(x.nome)}">${meu ? esc(x.nome) : `<button type="button" class="ver-rival" data-rival="${esc(x.sid)}" title="Ver a mira e os duelos contra ${esc(x.nome)}">${esc(x.nome)}</button>`}</td>${
-    colunas.map(([, valor, formato, limites, maior]) => {
-      const v = valor(x);
-      return `<td class="${!limites ? '' : Array.isArray(limites) ? faixa(v, limites) : avaliar(limites, v)} ${maior ? 'barra-dado' : ''}"${
-        maior ? ` style="--pct:${(Math.max(v, 0) / maior).toFixed(2)}"` : ''}>${formato ? formato(v) : solto(v)}</td>`;
+    colunas.map(({ valor, formato, limites, maior, topo, poucos }) => {
+      const v = valor(x), falta = v === null || v === undefined, incerto = poucos?.(x), melhor = !incerto && !falta && v === topo;
+      return `<td class="${incerto ? 'incerto' : limites ? avaliar(limites, v) : ''} ${maior ? 'barra-dado' : ''}"${
+        maior ? ` style="--pct:${(Math.max(v || 0, 0) / maior).toFixed(2)}"` : ''}>${melhor ? '<i class="estrela" title="Melhor da partida">★</i>' : ''}${formato ? formato(v, x) : falta ? '–' : solto(v)}</td>`;
     }).join('')}</tr>`).join('');
   const alto = grupos ? `<tr class="grupos"><th></th>${grupos.map(([nome, q]) => `<th colspan="${q}" scope="colgroup">${nome}</th>`).join('')}</tr>` : '';
-  return `<div class="cx"><h2 class="${meu ? 'meu' : 'dele'}">${nomeDoTime}</h2><div class="rola"><table class="times" style="--time:var(--${meu ? 'meu-time' : 'adversario'})">${alto}<tr><th scope="col">Jogador</th>${
-    colunas.map(c => `<th scope="col">${rotuloDeColuna(c[0])}</th>`).join('')}</tr>${corpo}</table></div></div>`;
+  return `<div class="cx"><h2 class="${meu ? 'meu' : 'dele'}">${nomeDoTime}</h2><div class="rola"><table class="times ${colunas.length > 8 ? 'larga' : ''}" style="--time:var(--${meu ? 'meu-time' : 'adversario'})">${alto}<tr><th scope="col">Jogador</th>${
+    colunas.map(c => `<th scope="col">${rotuloDeColuna(c.nome)}</th>`).join('')}</tr>${corpo}</table></div></div>`;
 }
 /** Uma vez embaixo dos placares. */
-export const CORES_DO_PLACAR = '<p class="nota"><b class="bom">Verde ▲</b>: bom. <b class="medio">Amarelo</b>: razoável. <b class="ruim">Vermelho ▼</b>: a melhorar. Clique no nome de uma coluna para ver o que ela quer dizer, ou no de um adversário para ver a mira dele.</p>';
+export const CORES_DO_PLACAR = '<p class="nota"><b class="bom">Verde ▲</b>: bom. <b class="medio">Amarelo</b>: razoável. <b class="ruim">Vermelho ▼</b>: a melhorar. <i class="estrela">★</i>: o melhor da partida. Clique no nome de uma coluna para ver o que ela quer dizer, ou no de um adversário para ver a mira dele.</p>';
 
-export function barrasDeArmas(contagem) {
+export function barrasDeArmas(contagem, titulo = 'Kills por arma') {
   const itens = Object.entries(contagem).sort((a, b) => b[1] - a[1]);
   const maior = Math.max(1, ...itens.map(i => i[1]));
-  return `<div class="cx"><h3>Kills por arma</h3>${itens.map(([nome, n]) =>
+  return `<div class="cx"><h3>${esc(titulo)}</h3>${itens.map(([nome, n]) =>
     `<div class="barra-arma"><span>${imagem(interno(nome), nome, 'icone')}</span><div><i style="width:${100 * n / maior}%"></i></div><b>${n}</b></div>`).join('')}</div>`;
 }
 

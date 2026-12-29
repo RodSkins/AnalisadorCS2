@@ -42,7 +42,7 @@ export async function recorte(tela, p, duelos) {
 // ---- aba Mapa
 
 const FAIXAS = [['De perto', 0, 10], ['Média distância', 10, 20], ['De longe', 20, Infinity]];
-const filtros = { escopo: 'mapa', lado: 0, ver: 'tudo' };  // valem enquanto o app está aberto
+const filtros = { escopo: 'mapa', lado: 0, ver: 'tudo', bomba: 'tudo', compra: '' };  // valem enquanto o app está aberto
 const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
 const conta = lista => { const k = lista.filter(d => d.matou).length; return [k, lista.length - k]; };
 
@@ -84,7 +84,10 @@ export async function montarMapa(raiz, { p, eu, id }) {
   const partidas = new Set(todos.map(d => d.demo)).size, opcao = (grupo, valor, texto) => `<label><input type="radio" name="${grupo}" value="${valor}"${String(filtros[grupo]) === String(valor) ? ' checked' : ''}> ${texto}</label>`;
   raiz.innerHTML = `<div class="filtros"><div class="modos" role="group" aria-label="Partidas">${opcao('escopo', 'partida', 'Esta partida')}${opcao('escopo', 'mapa', `Todas neste mapa (${partidas})`)}</div>
       <div class="modos" role="group" aria-label="Lado">${opcao('lado', 0, 'TR e CT')}${opcao('lado', 2, 'TR')}${opcao('lado', 3, 'CT')}</div>
-      <div class="modos" role="group" aria-label="Mostrar">${opcao('ver', 'tudo', 'Tudo')}${opcao('ver', 'kills', 'Onde matei')}${opcao('ver', 'mortes', 'Onde morri')}</div></div>
+      <div class="modos" role="group" aria-label="Mostrar">${opcao('ver', 'tudo', 'Tudo')}${opcao('ver', 'kills', 'Onde matei')}${opcao('ver', 'mortes', 'Onde morri')}</div>
+      <div class="modos" role="group" aria-label="Bomba">${opcao('bomba', 'tudo', 'Round todo')}${opcao('bomba', 'antes', 'Antes da C4')}${opcao('bomba', 'depois', 'C4 plantada')}</div>
+      <label class="campo">Compra do round<select name="compra">${[['', 'Todas'], ['Pistol', 'Pistola'], ['Eco', 'Eco'], ['Forçado', 'Forçada'], ['Completa', 'Completa']].map(([k, nome]) =>
+    `<option value="${k}"${k === filtros.compra ? ' selected' : ''}>${nome}</option>`).join('')}</select></label></div>
     <div data-e="leitura"></div><div class="mapa-duelos"><div class="mapas">${niveis.map(n =>
     `<figure>${n[1] && `<figcaption class="rot">${n[1]}</figcaption>`}<canvas width="${TAMANHO}" height="${TAMANHO}"></canvas></figure>`).join('')}</div><div data-e="lista"></div></div>`;
   const e = Object.fromEntries([...raiz.querySelectorAll('[data-e]')].map(x => [x.dataset.e, x])), telas = [...raiz.querySelectorAll('canvas')];
@@ -96,29 +99,32 @@ export async function montarMapa(raiz, { p, eu, id }) {
         const img = await imagemDoMapa(nome), c = telas[i].getContext('2d');
         c.clearRect(0, 0, TAMANHO, TAMANHO);
         c.globalAlpha = .75; c.drawImage(img, 0, 0, TAMANHO, TAMANHO); c.globalAlpha = 1;
+        const k = escalaDe(telas[i]);
         const daqui = zonas.filter(z => pertence(z.pos[2])), aberta = daqui.find(z => z.nome === escolhida);
         if (aberta) for (const d of aberta.lista) duelo(c, d, X, Y, 1.2, .9);
         c.textAlign = 'center'; c.textBaseline = 'middle';
         for (const z of daqui) {
           if (aberta && z !== aberta) continue;
-          const x = X(z.pos[0]), y = Y(z.pos[1]), r = raio(z);
+          const x = X(z.pos[0]), y = Y(z.pos[1]), r = raio(z) * ampliar(k);
           if (!aberta) {
             c.fillStyle = tinta(z); c.globalAlpha = .55; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
             c.globalAlpha = 1; c.strokeStyle = tinta(z); c.lineWidth = 3; c.stroke();
           }
           const texto = (s, ty, corpo) => { c.font = `800 ${corpo}px "Segoe UI", sans-serif`; c.lineWidth = 5; c.strokeStyle = '#000'; c.lineJoin = 'round'; c.strokeText(s, x, ty); c.fillStyle = '#fff'; c.fillText(s, x, ty); };
-          if (!aberta) { texto(`${z.k}–${z.m}`, y, 22); if (z.lista.length > 2) texto(lugar(z.nome), y + r + 13, 17); }
+          if (!aberta) { texto(`${z.k}–${z.m}`, y, Math.max(22, 14 * k)); if (z.lista.length > 2) texto(lugar(z.nome), y + r + 8 * k, Math.max(17, 13 * k)); }
         }
       } catch (erro) { telas[i].insertAdjacentHTML('beforebegin', `<p class="nota erro">${esc(erro.message)}</p>`); }
     });
   }
+  // o desenho tem 1024 pontos de lado e encolhe para caber: as letras crescem na mesma medida, para ninguém ler menos de 13 px
+  const escalaDe = tela => TAMANHO / (tela.clientWidth || TAMANHO), ampliar = k => Math.max(1, Math.min(1.6, k / 1.4));
   const raio = z => 18 + 5 * Math.sqrt(z.lista.length), tinta = z => cor(z.saldo > 0 ? 'bom' : z.saldo < 0 ? 'ruim' : 'medio');
 
   function listar() {
-    const z = zonas.find(x => x.nome === escolhida);
+    const z = zonas.find(x => x.nome === escolhida), total = zonas.reduce((s, x) => s + x.lista.length, 0);
     if (!z) {
       e.lista.innerHTML = zonas.length ? `<h3>Seus duelos por lugar</h3>${zonas.map(x => `<button class="zona" data-zona="${esc(x.nome)}"><b>${esc(lugar(x.nome))}</b><span><b class="bom">${x.k}</b> – <b class="ruim">${x.m}</b></span>
-        <div class="divisao"><i style="width:${pct(x.k, x.lista.length)}%"></i></div><small>${[x.primeiras && `${x.primeiras}x primeira morte do round`, x.m && `mortes trocadas: ${x.trocadas} de ${x.m}`].filter(Boolean).join(' · ')}</small></button>`).join('')}
+        <div class="divisao"><i style="width:${pct(x.k, x.lista.length)}%"></i></div><small>${[total > 4 && `${pct(x.lista.length, total)}% dos seus duelos`, x.primeiras && `${x.primeiras}x primeira morte do round`, x.m && `mortes trocadas: ${x.trocadas} de ${x.m}`].filter(Boolean).join(' · ')}</small></button>`).join('')}
         <p class="nota">Lugar onde você estava em cada duelo: kills – mortes. Clique para ver um por um.</p>` : '<p class="nota">Nenhum duelo com esses filtros.</p>';
       return;
     }
@@ -129,7 +135,8 @@ export async function montarMapa(raiz, { p, eu, id }) {
         ${d.demo === id ? `<button data-replay="${d.round}" data-seg="${d.seg}" title="Ver no replay 2D" aria-label="Ver no replay 2D">▶</button>` : ''}</div>`; }).join('')}`;
   }
   function filtrar() {
-    const base = todos.filter(d => (filtros.escopo === 'mapa' || d.demo === id) && (!filtros.lado || d.lado === filtros.lado));
+    const base = todos.filter(d => (filtros.escopo === 'mapa' || d.demo === id) && (!filtros.lado || d.lado === filtros.lado)
+      && (filtros.bomba === 'tudo' || d.plantada === (filtros.bomba === 'depois')) && (!filtros.compra || d.compra === filtros.compra));
     const vistos = base.filter(d => filtros.ver === 'tudo' || d.matou === (filtros.ver === 'kills'));
     zonas = porLugar(vistos);
     if (!zonas.some(z => z.nome === escolhida)) escolhida = null;
@@ -142,8 +149,14 @@ export async function montarMapa(raiz, { p, eu, id }) {
   telas.forEach((tela, i) => { tela.onclick = ev => {
     if (escolhida) { escolher(null); return; }
     const c = tela.getBoundingClientRect(), x = (ev.clientX - c.left) * TAMANHO / c.width, y = (ev.clientY - c.top) * TAMANHO / c.height;
-    const perto = zonas.filter(z => niveis[i][2](z.pos[2])).map(z => [Math.hypot(X(z.pos[0]) - x, Y(z.pos[1]) - y) - raio(z), z.nome]).sort((a, b) => a[0] - b[0])[0];
+    const perto = zonas.filter(z => niveis[i][2](z.pos[2])).map(z => [Math.hypot(X(z.pos[0]) - x, Y(z.pos[1]) - y) - raio(z) * ampliar(escalaDe(tela)), z.nome]).sort((a, b) => a[0] - b[0])[0];
     if (perto && perto[0] < 0) escolher(perto[1]);
   }; });
   filtrar();
+  let largura = telas[0].clientWidth;
+  const vigia = new ResizeObserver(() => {
+    if (!telas[0].isConnected) { vigia.disconnect(); return; }
+    if (telas[0].clientWidth !== largura) { largura = telas[0].clientWidth; desenhar(); }
+  });
+  vigia.observe(telas[0]);
 }

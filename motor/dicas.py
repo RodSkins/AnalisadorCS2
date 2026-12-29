@@ -74,6 +74,16 @@ def _abrir(pasta):
     return json.loads(gzip.decompress((pasta / "partida.json.gz").read_bytes()))
 
 
+@lru_cache(maxsize=None)
+def _plantadas(pasta):
+    """Segundo em que a C4 foi plantada em cada round, ou None. Fica nos dados do replay, um arquivo por round."""
+    segundos = []
+    for n in range(len(_abrir(pasta)["inicios"])):
+        planta = json.loads(gzip.decompress((pasta / f"round_{n}.json.gz").read_bytes()))["bomba"]["plantada"]
+        segundos.append(planta and planta[0])
+    return segundos
+
+
 def _duelos(p, sid, lados):
     """Kills e mortes contra inimigos, com a posição dos dois."""
     saida, aberto = [], set()
@@ -103,7 +113,7 @@ def _da_partida(pasta, sid):
         if x:
             lados = {r["round"]: (int(r["lado"]), r["venceu"]) for r in x["economia"]}
             dados = {"mapa": p["mapa"], "saldo": p["pontos"][x["time"]] - p["pontos"][1 - x["time"]], "lados": list(lados.values()),
-                     "rating": {int(k): v for k, v in x["rating_lado"].items()}, "nome": x["nome"], "util": x["util"],
+                     "rating": {int(k): v for k, v in x["rating_lado"].items()}, "nome": x["nome"], "util": x["util"], "compras": {r["round"]: r["compra"] for r in x["economia"]},
                      "time": {j["sid"] for j in p["jogadores"] if j["time"] == x["time"]}, "duelos": _duelos(p, sid, lados)}
         _lidas[chave] = dados
     return _lidas[chave]
@@ -150,7 +160,9 @@ def duelos_no_mapa(analises, sid, mapa):
     for ident, data, pasta in analises:
         for x in _partidas([pasta], sid, mapa):
             nomes = {j["sid"]: j["nome"] for j in _abrir(pasta)["jogadores"]}
-            saida += [{**d, "demo": ident, "data": data, "rival": nomes.get(d["rival"], "?")} for d in x["duelos"]]
+            planta, compras = _plantadas(pasta), x["compras"]
+            saida += [{**d, "demo": ident, "data": data, "rival": nomes.get(d["rival"], "?"), "compra": compras.get(d["round"], ""),
+                       "plantada": planta[d["round"]] is not None and d["seg"] >= planta[d["round"]]} for d in x["duelos"]]
     return saida
 
 

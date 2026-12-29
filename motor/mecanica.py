@@ -21,6 +21,7 @@ NOVO_CONTATO = 2 * 64  # só conta de novo se ele ficou esse tempo sem ver o adv
 CAMPOS = ["X", "Y", "Z", "yaw", "pitch", "duck_amount", "is_alive", "team_num", "last_place_name", "approximate_spotted_by"]
 SEM_BALA = "grenade|inferno|molotov|knife|bayonet|flash|smoke|decoy|c4|taser|world|planted"
 EVENTOS = ["weapon_reload", "rank_update"]
+ATE_ACERTAR = 2 * 64  # depois disso, o acerto já é de outro momento do duelo
 RAIO_SMOKE = 144
 BRECHA = (120, 200)  # distância do centro da smoke em que a linha de visão passa pela beirada, e não longe dela
 
@@ -32,9 +33,10 @@ def _nome(arma):
 # ---- contato visual
 
 def contatos(parser, inicios, fim):
-    """Momentos em que um jogador passa a ver um adversário, pelo próprio jogo (é o que acende o radar).
+    """(momentos em que um jogador passa a ver um adversário, {jogador: {tick: adversários à vista}}), pelo próprio jogo
+    (é o que acende o radar).
 
-    [{round, tick, quem, alvo, dist, lado, altura, de, em, pde, pem}]; `lado` e `altura` são os graus que faltavam
+    Momentos: [{round, tick, quem, alvo, dist, lado, altura, de, em, pde, pem}]; `lado` e `altura` são os graus que faltavam
     para a cabeça 0,2 s antes (altura positiva: mira abaixo dela)."""
     ticks = [t for a, (b, _) in zip(inicios, fim) for t in range(a, b + 1, PASSO)]
     q = parser.parse_ticks(CAMPOS, ticks=ticks)
@@ -46,23 +48,29 @@ def contatos(parser, inicios, fim):
         if por is not None and len(por):
             vistos.append((t, str(s), [str(x) for x in por]))
     del q
-    saida, ultimo = [], {}
+    saida, ultimo, vendo, aberto = [], {}, {}, {}
     comeco = pd.Series(inicios, dtype="int64")
     for t, alvo, por in sorted(vistos, key=lambda v: v[0]):
         for quem in por:
             eu, ele = pos.get((t, quem)), pos.get((t, alvo))
             if not eu or not ele or eu[0] == ele[0]:
                 continue
+            vendo.setdefault(quem, {}).setdefault(t, []).append(alvo)
             novo = t - ultimo.get((quem, alvo), -NOVO_CONTATO) >= NOVO_CONTATO
             ultimo[quem, alvo] = t
+            if novo:
+                aberto.pop((quem, alvo), None)
+            elif (quem, alvo) in aberto:
+                aberto[quem, alvo]["ate"] = t
             antes, dele = pos.get((t - ANTES, quem)), pos.get((t - ANTES, alvo))
             if not novo or not antes or not dele:
                 continue
             lado, altura, dist = _falta(antes, dele)
             saida.append({"round": int(comeco.searchsorted(t, side="right")) - 1, "tick": t, "quem": quem, "alvo": alvo,
                           "dist": dist, "lado": lado, "altura": altura, "de": eu[1], "em": ele[1],
-                          "pde": eu[2:5], "pem": ele[2:5]})
-    return saida
+                          "pde": eu[2:5], "pem": ele[2:5], "ate": t})
+            aberto[quem, alvo] = saida[-1]
+    return saida, vendo
 
 
 def _falta(eu, ele):
@@ -253,6 +261,54 @@ def _reacoes(vistos, tiros):
         v["reacao"] = round((depois - v["tick"]) / 64, 2) if not antes and depois and depois - v["tick"] <= 96 else None
 
 
+def acertos(inicios, tiros, dano, vistos, vendo):
+    """{jogador: {balas: [tiros, acertos, acertos na cabeça, tiros com adversário à vista, acertos desses], contra: {adversário: [tiros
+    com ele à vista, acertos]}}}. Também anota em cada contato quanto demorou até a primeira bala acertar aquele adversário."""
+    h = dano[(dano["attacker_team_num"] != dano["user_team_num"]) & dano["attacker_steamid"].notna()
+             & ~dano["weapon"].astype(str).str.contains(SEM_BALA)]
+    feridos, por_par = {}, {}
+    for t, a, v, parte in zip(h["tick"], h["attacker_steamid"], h["user_steamid"], h["hitgroup"]):
+        # a escopeta fere várias vezes no mesmo tiro: vale um acerto, na cabeça se algum chumbo pegou nela
+        alvo, cabeca = feridos.get((int(t), str(a)), (str(v), False))
+        feridos[int(t), str(a)] = alvo, cabeca or parte == "head"
+        por_par.setdefault((str(a), str(v)), []).append(int(t))
+    saida, comeco = {}, pd.Series(inicios, dtype="int64")
+    t = tiros[~tiros["weapon"].astype(str).str.contains(SEM_BALA)]
+    for tick, s in zip(t["tick"].astype(int), t["user_steamid"].astype(str)):
+        n = int(comeco.searchsorted(tick, side="right")) - 1
+        if n < 0:
+            continue
+        x = saida.setdefault(s, {"balas": [0] * 5, "contra": {}})
+        alvo, cabeca = feridos.get((tick, s), (None, False))
+        antes = tick - (tick - inicios[n]) % PASSO
+        vendo_ele = vendo.get(s, {})
+        a_vista = vendo_ele.get(antes) or vendo_ele.get(antes + PASSO) or []
+        for i, vale in enumerate((True, alvo, cabeca, a_vista, a_vista and alvo)):
+            x["balas"][i] += bool(vale)
+        # sem acertar, só dá para saber em quem ele atirava quando havia um só à vista
+        em = alvo if alvo in a_vista else a_vista[0] if len(a_vista) == 1 and not alvo else None
+        if em:
+            par = x["contra"].setdefault(em, [0, 0])
+            par[0] += 1
+            par[1] += alvo is not None
+    for v in vistos:
+        meus = por_par.get((v["quem"], v["alvo"]), [])
+        ja_atirava = any(v["tick"] - 32 <= t <= v["tick"] for t in meus)
+        depois = min((t for t in meus if t > v["tick"]), default=None)
+        v["acerto"] = round((depois - v["tick"]) / 64, 2) if depois and not ja_atirava and depois - v["tick"] <= ATE_ACERTAR else None
+    return saida
+
+
+def cegueiras(cegos, mortes, inicios):
+    """[round, segundo, quem jogou, adversário cegado, por quantos segundos, se ele morreu ainda cego] de cada flash que pegou um adversário."""
+    c = analise.por_round(cegos, inicios)
+    c = c[(c["attacker_team_num"] != c["user_team_num"]) & c["attacker_steamid"].notna() & (c["blind_duration"] > 1)]
+    caiu = [(int(t), str(s)) for t, s, a, v in zip(*(mortes[k] for k in ("tick", "user_steamid", "attacker_team_num", "user_team_num"))) if a != v]
+    return [[int(n), round((t - inicios[n]) / 64, 2), str(a), str(v), round(float(d), 2),
+             any(s == str(v) and 0 <= m - t <= d * 64 for m, s in caiu)]
+            for n, t, a, v, d in zip(*(c[k] for k in ("round", "tick", "attacker_steamid", "user_steamid", "blind_duration")))]
+
+
 def pontuacao(quadros, inicios, eventos):
     """{jogador: {tipo, antes, depois, vitorias}}. Tipo 11 é o Premier; `depois` pode faltar se ele saiu antes do fim."""
     primeiro = quadros[quadros["tick"].isin(inicios)].drop_duplicates("steamid")
@@ -265,12 +321,13 @@ def pontuacao(quadros, inicios, eventos):
     return saida
 
 
-def montar(eventos, inicios, fim, quadros, mortes, dano, cegos, tiros, lista, vistos):
+def montar(eventos, inicios, fim, quadros, mortes, dano, cegos, tiros, lista, vistos, vendo):
     ticks = ticks_dos_lances(lista)
     q = quadros[quadros["tick"].isin(ticks)]
     pos = {(t, s): (x, y, z) for t, s, x, y, z in zip(*(q[c].tolist() for c in ("tick", "steamid", "X", "Y", "Z"))) if x == x}
     dos_duelos = _dos_duelos(lista, pos, dano)
     _reacoes(vistos, tiros)
+    balas_de = acertos(inicios, tiros, dano, vistos, vendo)
     q = quadros[quadros["tick"].isin(inicios)]
     gastos = [{} for _ in inicios]
     indice = {t: n for n, t in enumerate(inicios)}
@@ -291,7 +348,8 @@ def montar(eventos, inicios, fim, quadros, mortes, dano, cegos, tiros, lista, vi
 
     def limpo(v):
         return [v["round"], round((v["tick"] - inicios[v["round"]]) / 64, 2), v["alvo"], round(v["dist"] * .0254, 1), round(v["lado"], 1),
-                round(v["altura"], 1), v["reacao"], v["de"], v["em"], [round(c) for c in v["pde"]], [round(c) for c in v["pem"]]]
+                round(v["altura"], 1), v["reacao"], v["de"], v["em"], [round(c) for c in v["pde"]], [round(c) for c in v["pem"]], v["acerto"],
+                round((v["ate"] - inicios[v["round"]]) / 64, 2)]
     por_quem = {}
     for v in vistos:
         por_quem.setdefault(v["quem"], []).append(limpo(v))
@@ -299,6 +357,7 @@ def montar(eventos, inicios, fim, quadros, mortes, dano, cegos, tiros, lista, vi
         for x in d["duelos"]:
             x[1] = round((x[1] - inicios[x[0]]) / 64, 2)
     return {"pontuacao": pontuacao(quadros, inicios, eventos), "gastos": gastos, "recarregando": recarregando,
-            "jogadores": {s: {**dos_duelos.get(s, {"duelos": [], "rajadas": []}), "contatos": por_quem.get(s, [])}
-                          for s in {*dos_duelos, *por_quem}},
+            "jogadores": {s: {**dos_duelos.get(s, {"duelos": [], "rajadas": []}), "contatos": por_quem.get(s, []),
+                              **balas_de.get(s, {"balas": [0] * 5, "contra": {}})} for s in {*dos_duelos, *por_quem, *balas_de}},
+            "cegueiras": cegueiras(cegos, mortes, inicios),
             "granadas": granadas(eventos, inicios, fim, quadros, cegos, dano, vistos)}
