@@ -1,15 +1,16 @@
 // Tela Mapas: o usuário diz o mapa e com quem vai jogar; as dicas vêm do histórico de cada um.
 import { esc, fundoDoMapa, nomeMapa } from './util.js';
 import { n } from './perfil.js';
-import { capa, faixa, numeros } from './blocos.js';
+import { cabecalho, capa, numeros } from './blocos.js';
+import { comTermos, medida } from './termos.js';
 
-const falas = lista => lista.map(([tipo, texto]) => `<div class="fala ${tipo}">${esc(texto)}</div>`).join('');
+const falas = lista => lista.map(([tipo, texto]) => `<div class="fala ${tipo}">${comTermos(texto)}</div>`).join('');
 const plural = (q, palavra) => `${q} ${palavra}${q === 1 ? '' : 's'}`;
 const NA_FRENTE = 6;  // colegas mostrados como botão; o resto fica na lista
 
 function lado(nome, classe, d) {
   return `<div class="lado-jogador" style="--lado:var(--${classe})"><h3>${nome}</h3>${d.rounds
-    ? `<div class="nums">${numeros([['Rounds vencidos', n(100 * d.vencidos / d.rounds, 0, '%')], ['Rating', n(d.rating, 2), d.rating === null ? '' : faixa(d.rating, [1.1, .9])], ['Kills', d.kills], ['Mortes', d.mortes]])}</div>
+    ? `${medida('rating', d.rating, 'deste lado, neste mapa')}<div class="nums">${numeros([['Rounds vencidos', n(100 * d.vencidos / d.rounds, 0, '%')], ['Kills', d.kills], ['Mortes', d.mortes]])}</div>
       <div class="trilho" title="${d.vencidos} de ${d.rounds} rounds vencidos"><i style="width:${100 * d.vencidos / d.rounds}%"></i></div>${falas(d.dicas) || '<p class="nota">Nada se repete o bastante para virar dica.</p>'}`
     : '<p class="nota">Sem rounds deste lado.</p>'}</div>`;
 }
@@ -37,10 +38,10 @@ export function mapas(opcoes, dados, escolhidos) {
   const plano = dados.jogadores.length > 1 ? `<h2>Plano para este jogo</h2>${falas(dados.plano) || '<p class="nota">Ainda não há partidas suficientes para comparar vocês.</p>'}` : '';
   const semNada = !dados.jogadores.length ? '<div class="dica">Abra uma partida e defina seu jogador padrão para ver as dicas do seu histórico.</div>' : '';
   const eu = dados.jogadores[0], parte = d => n(d.rounds ? 100 * d.vencidos / d.rounds : null, 0, '%');
-  const imagem = capa(dados.mapa, { alto: `<span class="nomes">${dados.jogadores.map(j => `<span>${esc(j.nome)}</span>`).join('')}</span>`,
+  const imagem = capa(dados.mapa, { nivel: 2, alto: `<span class="nomes">${dados.jogadores.map(j => `<span>${esc(j.nome)}</span>`).join('')}</span>`,
     titulo: eu && !eu.partidas ? '<p>Você ainda não tem partidas aqui neste computador.</p>' : '',
     itens: eu?.partidas ? [['Partidas', eu.partidas], ['Vitórias', n(100 * eu.vitorias / eu.partidas, 0, '%')], ['Rounds de TR', parte(eu.lados[0])], ['Rounds de CT', parte(eu.lados[1])]] : [] });
-  return `${imagem}<div class="escolha-mapa" role="group" aria-label="Mapa">${botoes}</div>${colegas}
+  return `${cabecalho('Mapas', 'Diga o mapa e com quem vai jogar. As dicas saem do histórico de cada um.')}<div class="escolha-mapa" role="group" aria-label="Mapa">${botoes}</div>${imagem}${colegas}
     ${plano}${semNada}${dados.jogadores.length ? `<h2>${dados.jogadores.length > 1 ? 'Cada jogador' : 'Seu histórico'}</h2>${dados.jogadores.map(j => jogador(j, dados.mapa)).join('')}` : ''}
     ${tr.length ? `<h2>O básico do mapa</h2><div class="colunas"><div><h3 style="color:var(--tr)">De TR</h3>${falas(tr.map(x => ['', x]))}</div><div><h3 style="color:var(--ct)">De CT</h3>${falas(ct.map(x => ['', x]))}</div></div>` : ''}`;
 }

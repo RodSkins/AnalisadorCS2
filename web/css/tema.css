@@ -1,36 +1,36 @@
 /* Tema: cores, fontes e medidas de todo o aplicativo.
    Para mudar o visual, comece por aqui; o replay e o radar também leem estas cores. */
 :root {
-  --fundo: #141318;
-  --fundo-menu: #18161d;
-  --painel: #1e1c24;
-  --painel-2: #25222d;
-  --linha-par: #26232e;
-  --borda: #2e2b37;
-  --trilho: #ffffff14;
+  --fundo: #10141a;
+  --fundo-menu: #0c1015;
+  --painel: #181e26;
+  --painel-2: #212934;
+  --borda: #313c49;
+  --trilho: #313c49;
 
-  --texto: #e5e7eb;
-  --texto-2: #a5a1b2;
+  --texto: #f3f5f7;
+  --texto-2: #aeb9c5;
   --texto-forte: #ffffff;
 
-  --destaque: #ff7a45;
-  --destaque-texto: #111111;
-  --destaque-fundo: #46301f;
+  --destaque: #ff9152;
+  --destaque-texto: #17100b;
+  --destaque-fundo: #3a2a22;
   --meu-time: var(--destaque);
-  --adversario: #6f8fd0;
+  --adversario: #82b4f7;
 
-  --bom: #4ade80;
-  --ruim: #f87171;
-  --medio: #facc15;
+  --bom: #66d698;
+  --ruim: #ff8c89;
+  --medio: #f0d06a;
 
   /* lados do jogo */
-  --tr: #e3a23c;
-  --ct: #6f8fd0;
+  --tr: #e9b84f;
+  --ct: #82b4f7;
   --mapa-tr: #ffb13d;
   --mapa-ct: #4da3ff;
 
   --fonte: "Segoe UI", system-ui, sans-serif;
-  --raio: 12px;
-  --raio-p: 8px;
+  --num: Bahnschrift, "DIN Alternate", "Segoe UI Semibold", system-ui, sans-serif;  /* títulos e números */
+  --raio: 16px;
+  --raio-p: 10px;
   --lateral: 236px;
 }

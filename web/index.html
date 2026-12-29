@@ -11,11 +11,15 @@
 <body data-tela="inicio">
 <aside id="lateral" class="lateral">
   <nav class="menu" aria-label="Seções">
+    <span class="grupo">Jogar</span>
     <button data-ir="inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>Início</span></button>
-    <button data-ir="raiox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span>Raio-X</span></button>
     <button data-ir="mapas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13L9 17l6 3 6-2.5v-13L15 7zM9 4v13M15 7v13"/></svg><span>Mapas</span></button>
+    <span class="grupo">Melhorar</span>
+    <button data-ir="raiox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span>Raio-X</span></button>
     <button data-ir="evolucao"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 15l4-5 3 3 5-6"/></svg><span>Evolução</span></button>
     <button data-ir="treino"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span>Treino</span></button>
+    <span class="grupo">Entender</span>
+    <button data-ir="glossario"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.6-5-2-8-2v14c3 0 6 .4 8 2 2-1.6 5-2 8-2V4c-3 0-6 .4-8 2zM12 6v14"/></svg><span>Glossário</span></button>
   </nav>
   <div class="lista">
     <h2 class="rot">Partidas</h2>
@@ -35,14 +39,16 @@
 </aside>
 <main id="principal">
   <section id="inicio">
+    <header class="cab"><div><h1>Início</h1><p id="inicio-resumo"></p></div>
+      <div class="botoes"><button id="ler-todas" hidden></button><button id="buscar" class="principal">Buscar na Steam</button></div></header>
+    <div id="steam-aviso" class="aviso-steam" role="status"></div>
     <section id="agora" aria-label="O que fazer agora"></section>
     <section id="perfil" aria-label="Suas estatísticas"></section>
-    <header class="cabeca"><h2>Suas partidas</h2><button id="ler-todas" hidden></button><button id="buscar" class="principal">Buscar na Steam</button></header>
-    <div id="steam-aviso" class="aviso-steam" role="status"></div>
+    <h2>Suas partidas</h2>
     <nav id="grade" class="grade" aria-label="Partidas"></nav>
   </section>
   <section id="conta" class="conta" hidden>
-    <h2>Conta</h2>
+    <header class="cab"><div><h1>Conta</h1></div></header>
     <p id="conta-falta" class="cx">O login ainda não foi configurado nesta versão. O aplicativo funciona normalmente sem ele.</p>
     <form id="conta-entrar" class="cx">
       <p>Entre para guardar sua evolução na nuvem e vê-la em outro computador. É opcional.</p>
@@ -59,7 +65,7 @@
     <p class="nota">Vão para a nuvem só os números da Evolução e do Treino do seu jogador padrão. Demos, replays, análises completas e opções ficam neste computador. Sair da conta não apaga nada daqui.</p>
   </section>
   <section id="config" hidden>
-    <h2>Configurações</h2>
+    <header class="cab"><div><h1>Configurações</h1></div></header>
     <div class="cx"><h3>Pasta das demos</h3>
       <label class="campo">Caminho da pasta <input id="pasta" type="text" spellcheck="false"></label>
       <p id="pasta-aviso" class="nota erro" role="status"></p>
@@ -79,10 +85,16 @@
       <p id="demos-aviso" class="nota erro" role="status"></p>
       <div id="demos" class="demos"></div></div>
   </section>
+  <section id="glossario" hidden>
+    <header class="cab"><div><h1>Glossário</h1><p>O que cada sigla e cada número querem dizer. Nas outras telas, clique em qualquer nome sublinhado para ver a mesma explicação.</p></div>
+      <label class="campo">Procurar <input id="glossario-busca" type="search" placeholder="KAST, flash, eco..." autocomplete="off"></label></header>
+    <div id="glossario-lista"></div>
+  </section>
   <header id="topo"></header>
   <div id="abas" class="abas" role="tablist"></div>
   <section id="painel" role="tabpanel"></section>
 </main>
+<div id="cartao-termo" class="cartao-termo" role="note" aria-live="polite" hidden></div>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

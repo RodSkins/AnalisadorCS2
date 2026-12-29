@@ -1,6 +1,7 @@
 // Tela Raio-X: o que custa duelos, granadas e dinheiro, e o que treinar. Os números vêm prontos de motor/raiox.py.
-import { cor, dataHora, esc, fundoDoMapa, lugar, nomeMapa, relogio } from './util.js';
-import { cartoes, explica, faixa, linhaDoTempo, premier, tabela } from './blocos.js';
+import { cor, dataHora, esc, lugar, nomeMapa, relogio } from './util.js';
+import { cabecalho, cartoes, explica, faixa, linhaDoTempo, medidor, premier, tabela, variacao } from './blocos.js';
+import { guardarMedidas, medida as grande, nota as avaliar, rotulo, selo } from './termos.js';
 import { silhueta } from './armas.js';
 import { imagemDoMapa, projetar, TAMANHO } from './radar.js';
 import { n } from './perfil.js';
@@ -19,7 +20,7 @@ const POUCO = 'Ainda há poucos lances medidos para uma conclusão.';
 // ---- pedaços
 
 /** Um botão que leva ao instante no replay 2D. `x`: { partida: índice em sel, d }. */
-const ver = (r, x, round, seg) => `<button data-abrir="${esc(r.sel[x.partida].id)}" data-round-de="${round}" data-seg-de="${seg}" title="Ver no replay 2D" aria-label="Ver no replay 2D">▶</button>`;
+const ver = (r, x, round, seg) => `<button data-abrir="${esc(r.sel[x.partida].id)}" data-round-de="${round}" data-seg-de="${seg}" title="Ver no replay 2D" aria-label="Ver no replay 2D">▶ Rever</button>`;
 const quando = (r, x, round, seg) => `${r.sel.length > 1 ? `${esc(nomeMapa(r.sel[x.partida].mapa))} ${dataHora(r.sel[x.partida].quando).slice(0, 5)} · ` : ''}Round ${round + 1}, ${relogio(seg)}`;
 const linha = (r, x, round, seg, titulo, detalhe, classe = 'ruim') => `<div class="duelo-linha ${classe}"><span><b>${titulo}</b><small>${quando(r, x, round, seg)}${detalhe && ` · ${detalhe}`}</small></span>${ver(r, x, round, seg)}</div>`;
 const lista = (titulo, itens, limite = 6) => itens.length ? `<div class="cx"><h3>${titulo}</h3>${itens.slice(0, limite).join('')}${itens.length > limite ? nota(`E mais ${itens.length - limite}. Escolha uma partida só, no alto, para ver menos de cada vez.`) : ''}</div>` : '';
@@ -27,14 +28,11 @@ const lista = (titulo, itens, limite = 6) => itens.length ? `<div class="cx"><h3
 function evolucao(r, ...chaves) {
   return chaves.map(k => {
     const x = r.medidas[k], pontos = r.evolucao.filter(e => e.medidas[k] !== null);
-    return pontos.length < 2 ? '' : linhaDoTempo(`${x.nome} por sessão${x.menor ? ' (menor é melhor)' : ''}`, pontos.map(e => dataHora(e.quando).slice(0, 5)), pontos.map(e => +e.medidas[k].toFixed(casas(x.unidade))));
+    return pontos.length < 2 ? '' : linhaDoTempo(x.nome, pontos.map(e => dataHora(e.quando).slice(0, 5)), pontos.map(e => +e.medidas[k].toFixed(casas(x.unidade))), nota(`Por sessão de jogo${x.menor ? '. Aqui, menor é melhor' : ''}.`));
   }).join('');
 }
 
-const barra = (rotulo, a, b, extra = '') => {
-  const v = pct(a, b);
-  return `<div class="medidor"><span>${rotulo}</span><div class="trilho"><i style="width:${v ?? 0}%"></i></div><b>${v === null ? '–' : `${v}%`}</b><small>${extra || `${a} de ${b}`}</small></div>`;
-};
+const barra = (rotulo, a, b) => medidor(rotulo, pct(a, b), `${a} de ${b}`);
 const semDados = r => r.sel.some(m => m.completa) ? '' : fala('', 'Esta parte precisa da demo. As partidas escolhidas foram analisadas antes do Raio-X existir e a demo delas já foi apagada.');
 
 // ---- 1. Próximo Degrau
@@ -44,21 +42,20 @@ function resumo(r) {
   const { duelos: d, contatos: c, mortes: m, trocas: t, compras: b, granadas: g, medidas } = r;
   const andando = pct(d.filter(x => x.d[2] > x.d[3]).length, d.length), gratis = pct(m.filter(x => x.d.motivos.length).length, m.length);
   const perdidas = pct(g.filter(x => x.d[6]).length, g.length), erros = b.filter(x => x.d.erro).length;
-  const cor3 = (v, bom, ruim) => v === null ? '' : v <= bom ? 'bom' : v >= ruim ? 'ruim' : 'medio';
   const mirar = c.length < 10 ? null : medidas.mira.valor;
   const itens = [
-    [1, 'Tiro Parado', n(andando === null ? null : 100 - andando, 0, '%'), 'dos duelos com o primeiro tiro parado', cor3(andando, 25, 45)],
+    [1, 'Tiro Parado', n(andando === null ? null : 100 - andando, 0, '%'), 'dos duelos com o primeiro tiro parado', avaliar('parado', andando === null ? null : 100 - andando)],
     [1, 'Controle do Spray', medida(medidas.inicio, medidas.inicio.valor), 'de acerto nas 3 primeiras balas', ''],
-    [1, 'Mira Pronta', n(mirar, 1, '°'), 'da mira até a cabeça; menos é melhor', cor3(mirar, 3.5, 6)],
-    [2, 'Morte de Graça', n(gratis, 0, '%'), 'das mortes davam para evitar', cor3(gratis, 20, 35)],
+    [1, 'Mira Pronta', n(mirar, 1, '°'), 'da mira até a cabeça; menos é melhor', avaliar('mira', mirar)],
+    [2, 'Morte de Graça', n(gratis, 0, '%'), 'das mortes davam para evitar', avaliar('gratis', gratis)],
     [2, 'Vingança Rápida', n(pct(t.filter(x => x.d.segundos !== null && x.d.segundos <= 3).length, t.length), 0, '%'), 'dos companheiros vingados em 3 s', ''],
     [2, 'Bolso Inteligente', b.length ? n(erros) : '–', `compra${erros === 1 ? '' : 's'} para rever em ${b.length} rounds`, b.length ? erros ? 'medio' : 'bom' : ''],
-    [3, 'Granada Perdida', n(perdidas, 0, '%'), 'das granadas não renderam', cor3(perdidas, 25, 40)],
+    [3, 'Granada Perdida', n(perdidas, 0, '%'), 'das granadas não renderam', avaliar('perdida', perdidas)],
     [4, 'Cabeça Fria', r.cansaco.alerta ? 'Pausar' : 'Tranquilo', 'na última sessão', r.cansaco.alerta ? 'ruim' : 'bom'],
   ];
   return `<h2>Seu resumo</h2><div class="resumo">${itens.map(([aba, nome, valor, texto, classe]) =>
-    `<button data-secao="${aba}" data-alvo="${nome}"><span class="rot">${nome}</span><b class="${classe}">${valor}</b><small>${texto}</small></button>`).join('')}</div>
-    ${nota('<b class="bom">Verde</b>: bom. <b class="medio">Amarelo</b>: atenção. <b class="ruim">Vermelho</b>: priorize. Branco: sem limite definido. Clique para ver os detalhes.')}`;
+    `<button data-secao="${aba}" data-alvo="${nome}"><span class="nome">${nome}</span><span class="val">${valor} ${nome === 'Cabeça Fria' ? '' : selo(classe)}</span><small>${texto}</small></button>`).join('')}</div>
+    ${nota('Sem selo: o app ainda não tem um limite definido para essa medida. Clique num cartão para ver os detalhes.')}`;
 }
 
 function degrau(r) {
@@ -66,18 +63,18 @@ function degrau(r) {
   if (!m) return resumo(r) + fala('', 'A pontuação Premier vem dentro da demo. Ela aparece aqui assim que uma partida Premier for lida.');
   const { pontuacao: p } = r, ultima = p.at(-1), mudou = ultima.depois !== null && ultima.antes ? ultima.depois - ultima.antes : null;
   const cartao = `<div class="cx"><div class="entre"><h3>Sua pontuação Premier</h3><span class="rot">${ultima.vitorias} vitórias no Premier</span></div>
-    <div class="entre degrau"><span>${premier(m.pontos, true)}${mudou === null ? '' : `<b class="${mudou >= 0 ? 'bom' : 'ruim'}">${mudou >= 0 ? '+' : ''}${n(mudou)} na última</b>`}</span><span>Faltam <b>${n(m.falta)}</b> para a faixa de ${premier(m.base)}</span></div>
+    <div class="entre degrau"><span>${premier(m.pontos, true)}${mudou === null ? '' : `<span>${variacao(mudou)} na última</span>`}</span><span>Faltam <b>${n(m.falta)}</b> para a faixa de ${premier(m.base)}</span></div>
     <div class="trilho"><i style="width:${100 * (m.pontos - m.base + 5000) / 5000}%"></i></div></div>`;
   const grafico = p.length > 1 ? linhaDoTempo('Pontuação depois de cada partida', p.map(x => `${dataHora(x.quando).slice(0, 5)} ${nomeMapa(x.mapa)}`), p.map(x => x.depois ?? x.antes)) : '';
   const linhas = m.linhas.toSorted((a, b) => b.atraso - a.atraso).map(l => {
     const [classe, texto] = l.atraso > .5 ? ['ruim', 'atrás'] : l.atraso > .1 ? ['medio', 'um pouco atrás'] : l.atraso < -.1 ? ['bom', 'já acima'] : ['', 'igual'];
-    return `<tr><td>${esc(l.nome)}</td><td><b>${medida(l, l.eu)}</b></td><td>${medida(l, l.faixa)}</td><td class="${classe}">${texto}</td></tr>`;
+    return `<tr><td>${rotulo(esc(l.nome))}</td><td><b>${medida(l, l.eu)}</b></td><td>${medida(l, l.faixa)}</td><td class="${classe}">${texto}</td></tr>`;
   }).join('');
-  const comparacao = linhas ? `<h2>Você contra a faixa de cima</h2><div class="rola"><table><tr><th>Medida</th><th>Você</th><th>${n(m.base)} a ${n(m.base + 4999)}</th><th></th></tr>${linhas}</table></div>
+  const comparacao = linhas ? `<h2>Você contra a faixa de cima</h2><div class="rola"><table><tr><th>O que foi medido</th><th>Você</th><th>${n(m.base)} a ${n(m.base + 4999)}</th><th>Situação</th></tr>${linhas}</table></div>
     ${nota(`Você: últimos 7 dias, ${m.partidas} partida${m.partidas === 1 ? '' : 's'}. Faixa de cima: ${m.jogadores} jogadores com essa pontuação que estavam nas suas partidas. Quanto mais partidas o app ler, mais firme fica a comparação.`)}`
     : fala('', `Ainda não há jogadores suficientes da faixa de ${n(m.base)} nas suas partidas para comparar.`);
   const total = m.gargalos.reduce((s, g) => s + g.treino.reduce((a, t) => a + t[0], 0), 0);
-  const rotina = m.gargalos.length ? `<h2>Aquecimento da semana · ${total} min</h2><div class="colunas">${m.gargalos.map((g, i) => `<div class="cx"><div class="entre"><h3>${i + 1}. ${esc(g.nome)}</h3><span class="rot">${medida(g, g.eu)} → ${medida(g, g.faixa)}${g.atraso <= .1 ? ' · quase igual' : ''}</span></div>
+  const rotina = m.gargalos.length ? `<h2>Aquecimento da semana · ${total} min</h2><div class="colunas">${m.gargalos.map((g, i) => `<div class="cx"><div class="entre"><h3>${i + 1}. ${rotulo(esc(g.nome))}</h3><span class="rot">${medida(g, g.eu)} → ${medida(g, g.faixa)}${g.atraso <= .1 ? ' · quase igual' : ''}</span></div>
     ${g.treino.map(([min, texto]) => `<div class="lin"><b class="medio">${min} min</b><span class="cresce">${esc(texto)}</span></div>`).join('')}</div>`).join('')}</div>${
     m.gargalos.every(g => g.atraso <= .5) ? nota('A distância nessas medidas é pequena: encare como ajuste, não como defeito.') : ''}`
     : linhas && fala('bom', 'Nas medidas comparadas você já está igual ou acima da faixa de cima.');
@@ -92,8 +89,8 @@ function tiroParado(r) {
   const vence = l => { const c = l.filter(x => x.d[6] !== null); return [c.filter(x => x.d[6]).length, c.length]; }, [a, b] = vence(parados), [c, e] = vence(andando);
   const armas = Object.entries(Object.groupBy(d, x => x.d[4])).sort((x, y) => y[1].length - x[1].length).slice(0, 6);
   const p = pct(andando.length, d.length);
-  return `${fala(p <= 25 ? 'bom' : p >= 45 ? 'ruim' : '', `Em <b>${100 - p}%</b> dos duelos seu primeiro tiro saiu parado; em <b>${p}%</b> (${andando.length} de ${d.length}), ainda em movimento.${
-    b >= 8 && e >= 8 ? ` Parado, você venceu ${pct(a, b)}% dos duelos decididos; andando, ${pct(c, e)}%.` : ''}`)}
+  return `<div class="colunas"><div class="cx">${grande('parado', 100 - p, `dos duelos começaram com você parado. Em ${andando.length} de ${d.length}, você ainda se movia.`)}</div>
+    ${b >= 8 && e >= 8 ? `<div class="cx"><h3>Duelos que você venceu</h3>${barra('Atirando parado', a, b)}${barra('Atirando andando', c, e)}</div>` : ''}</div>
     <div class="colunas"><div class="cx"><h3>Primeiro tiro parado, por arma</h3>${armas.map(([arma, l]) => barra(silhueta(arma, 'icone'), l.filter(x => x.d[2] <= x.d[3]).length, l.length)).join('')}</div>
     ${evolucao(r, 'parado') || lista('Duelos perdidos atirando em movimento', perdidos(r, andando))}</div>${evolucao(r, 'parado') ? lista('Duelos perdidos atirando em movimento', perdidos(r, andando)) : ''}`;
 }
@@ -128,7 +125,8 @@ function miraPronta(r) {
   if (lado.length / c.length >= .2) falas.push(fala('ruim', `Em ${pct(lado.length, c.length)}% dos contatos o adversário apareceu a mais de 10° para o lado: a mira não estava no canto certo.`));
   const zonas = Object.values(Object.groupBy(c.filter(x => x.d[7]), x => `${r.sel[x.partida].mapa}|${x.d[7]}`)).filter(l => l.length >= 3)
     .map(l => ({ mapa: r.sel[l[0].partida].mapa, nome: l[0].d[7], q: l.length, erro: mediana(l.map(x => erroDe(x.d))), altura: mediana(l.map(x => x.d[5])), lado: mediana(l.map(x => Math.abs(x.d[4]))) })).sort((a, b) => b.erro - a.erro);
-  return `${cartoes([['Distância até a cabeça', medida(r.medidas.mira, r.medidas.mira.valor), faixa(-r.medidas.mira.valor, [-3.5, -6])], ['Mira baixa', `${pct(chao.length, c.length)}%`], ['Mira alta', `${pct(alto.length, c.length)}%`],
+  return `<div class="cx">${grande('mira', r.medidas.mira.valor, 'da sua mira até a cabeça do adversário, 0,2 s antes de você o ver')}</div>
+    ${cartoes([['Mira baixa', `${pct(chao.length, c.length)}%`], ['Mira alta', `${pct(alto.length, c.length)}%`],
     ['Longe do canto', `${pct(lado.length, c.length)}%`], ['Até o primeiro tiro', medida(r.medidas.reacao, r.medidas.reacao.valor)]])}
     ${falas.join('') || fala('bom', 'Altura e lado da mira estão bons na maioria dos contatos.')}
     <div class="mapa-duelos"><div><div class="filtros">${escolherMapa(r, 'mapaMira', c)}</div><div class="mapas"><figure><canvas data-mira width="${TAMANHO}" height="${TAMANHO}"></canvas></figure></div>
@@ -153,7 +151,7 @@ function mortes(r) {
   if (!m.length) return fala('', POUCO);
   // a recarga só é conhecida nas partidas com medidas completas
   const contar = k => { const l = k === 'recarga' ? m.filter(x => r.sel[x.partida].completa) : m; return [l.filter(x => x.d.motivos.includes(k)).length, l.length]; };
-  return `${fala(pct(gratis.length, m.length) >= 35 ? 'ruim' : pct(gratis.length, m.length) <= 20 ? 'bom' : '', `<b>${pct(gratis.length, m.length)}%</b> das suas mortes (${gratis.length} de ${m.length}) ${gratis.length === 1 ? 'teve' : 'tiveram'} um motivo que dava para evitar.`)}
+  return `<div class="cx">${grande('gratis', pct(gratis.length, m.length), `das suas mortes (${gratis.length} de ${m.length}) ${gratis.length === 1 ? 'teve' : 'tiveram'} um motivo que dava para evitar`)}</div>
     <div class="colunas"><div class="cx"><h3>Por quê</h3>${Object.entries(MOTIVOS).map(([k, texto]) => barra(texto[0].toUpperCase() + texto.slice(1), ...contar(k))).join('')}
       ${explica('Sozinho: havia companheiro vivo, mas a mais de 25 m, e ninguém matou seu assassino em 5 s. O app não enxerga paredes, então não sabe se você tinha cobertura.')}</div>
     ${lista('Mortes de graça mais recentes', gratis.toReversed().map(x => linha(r, x, x.d.round, x.d.seg, x.d.motivos.map(k => MOTIVOS[k]).join(' e ').replace(/^./, c => c.toUpperCase()),
@@ -174,7 +172,7 @@ function bolso(r) {
   return `${erros.length ? fala('ruim', `${erros.length} compra${erros.length > 1 ? 's' : ''} para rever em ${c.length} rounds. ${erros.length > 1 ? `Desses rounds, você venceu ${erros.filter(x => x.d.venceu).length}` : `Esse round foi ${erros[0].d.venceu ? 'vencido' : 'perdido'}`}.`)
     : fala('bom', `Nenhuma compra ruim em ${c.length} rounds: você acompanha a economia do time.`)}
     <div class="colunas"><div class="cx"><h3>O que cada compra rendeu</h3>${tabela(['Compra', 'Rounds', 'Vitórias', 'Kills por round'], ['Pistol', 'Eco', 'Forçado', 'Completa'].filter(k => tipos[k]).map(k =>
-    [k, tipos[k].length, `${pct(tipos[k].filter(x => x.d.venceu).length, tipos[k].length)}%`, n(tipos[k].reduce((s, x) => s + x.d.kills, 0) / tipos[k].length, 2)]))}</div>
+    [{ html: rotulo(k) }, tipos[k].length, `${pct(tipos[k].filter(x => x.d.venceu).length, tipos[k].length)}%`, n(tipos[k].reduce((s, x) => s + x.d.kills, 0) / tipos[k].length, 2)]))}</div>
     ${lista('Compras para rever', erros.toReversed().map(x => linha(r, x, x.d.round, 0, esc(x.d.texto), x.d.venceu ? 'round vencido' : 'round perdido', x.d.venceu ? 'medio' : 'ruim')))}</div>
     ${explica(`São apontados: comprar com o time em eco, ficar sem comprar com o time armado, trocar de arma no round bônus (o 3º, depois de vencer os dois primeiros), rifle sem colete e compra sem granada com dinheiro sobrando.${
       r.sel.every(m => m.completa) ? '' : ' O round bônus só é avaliado nas partidas com medidas completas.'}`)}`;
@@ -198,7 +196,7 @@ function granadas(r) {
     return `<div class="cx"><h3>${nome} · ${l.length}</h3>${motivos.map(([m, q]) => barra(m[0].toUpperCase() + m.slice(1), q.length, l.length)).join('') || nota(l.length ? 'Nenhuma perdida.' : 'Nenhuma jogada.')}</div>`;
   }).join('');
   const vistas = ruins.filter(x => (!estado.tipo || x.d[0] === estado.tipo) && radarDe(r, x) === mapaAtual(r, 'mapaGranada', g));
-  return `${fala(pct(ruins.length, g.length) >= 40 ? 'ruim' : pct(ruins.length, g.length) <= 25 ? 'bom' : '', `<b>${pct(ruins.length, g.length)}%</b> das suas granadas (${ruins.length} de ${g.length}) não renderam nada ou atrapalharam seu time.`)}
+  return `<div class="cx">${grande('perdida', pct(ruins.length, g.length), `das suas granadas (${ruins.length} de ${g.length}) não renderam nada ou atrapalharam seu time`)}</div>
     <div class="quatro">${porTipo}</div>
     <div class="filtros">${escolherMapa(r, 'mapaGranada', g)}<div class="modos" role="group" aria-label="Granada">${[['', 'Todas'], ...Object.entries(TIPOS)].map(([k, nome]) => `<label><input type="radio" name="tipo" value="${k}"${estado.tipo === k ? ' checked' : ''}> ${nome}</label>`).join('')}</div></div>
     <div class="mapa-duelos"><div class="mapas"><figure><canvas data-granadas width="${TAMANHO}" height="${TAMANHO}"></canvas></figure></div>
@@ -284,9 +282,10 @@ export async function montarRaiox(raiz, buscar, abrir) {
   function desenhar() {
     if (!r.partidas.length) { raiz.innerHTML = fala('', 'O Raio-X aparece quando suas partidas forem lidas e o seu jogador padrão estiver definido (na barra lateral de uma partida).'); return; }
     const faltam = r.sel.filter(m => !m.completa).length;
-    raiz.innerHTML = `<div class="partida evolucao com-mapa" style="${fundoDoMapa(r.sel.at(-1).mapa)}"><div class="bloco resultado">RAIO-X</div><div class="bloco">${esc(r.nome)}</div>${r.metas ? premier(r.metas.pontos, true) : ''}
+    if (!estado.escopo) guardarMedidas(r.medidas);  // com filtro, não são os números gerais
+    raiz.innerHTML = `${cabecalho('Raio-X', `O que custa duelos, granadas e dinheiro a ${esc(r.nome)}, e o que treinar.`, `<div class="botoes">${r.metas ? premier(r.metas.pontos, true) : ''}
       <label class="campo escopo">Partidas <select name="escopo"><option value="">Todas (${r.partidas.length})</option><option value="sessao"${estado.escopo === 'sessao' ? ' selected' : ''}>Última sessão</option>${r.partidas.map(m =>
-      `<option value="${esc(m.id)}"${m.id === estado.escopo ? ' selected' : ''}>${dataHora(m.quando).slice(0, 5)} · ${esc(nomeMapa(m.mapa))} ${m.pontos.join(':')}</option>`).join('')}</select></label></div>
+      `<option value="${esc(m.id)}"${m.id === estado.escopo ? ' selected' : ''}>${dataHora(m.quando).slice(0, 5)} · ${esc(nomeMapa(m.mapa))} ${m.pontos.join(' x ')}</option>`).join('')}</select></label></div>`)}
       <div class="abas" role="tablist">${ABAS.map(([nome], i) => `<button role="tab" data-secao="${i}" aria-selected="${i === estado.aba}">${nome}</button>`).join('')}</div>
       ${faltam && faltam < r.sel.length && (estado.aba === 1 || estado.aba === 3) ? nota(`${r.sel.length - faltam} de ${r.sel.length} partidas entram aqui. As outras foram analisadas antes do Raio-X e a demo já foi apagada.`) : ''}
       <div>${ABAS[estado.aba][1](r)}</div>`;

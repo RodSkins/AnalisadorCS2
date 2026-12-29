@@ -1,7 +1,8 @@
 // As abas da partida. Cada tela recebe o contexto { p, eu, id, historico } e devolve HTML.
-import { esc, fundoDoMapa, lugar, media, metros, n as numero, nomeMapa, qtd, relogio } from './util.js';
+import { esc, lugar, media, metros, n as numero, nomeMapa, qtd, relogio } from './util.js';
 import { imagem, interno } from './armas.js';
-import { barrasDeArmas, capa, cartoes, confronto, faixa, graficoImpacto, legenda, linhaDoTempo, numeros, premier, tabela, tabelaTime } from './blocos.js';
+import { barrasDeArmas, cabecalho, capa, cartoes, confronto, CORES_DO_PLACAR, graficoImpacto, linhaDoTempo, premier, tabela, tabelaTime, variacao } from './blocos.js';
+import { comTermos, medida, nota as avaliar, rotulo, termo } from './termos.js';
 
 const fixo = casas => v => numero(v, casas);
 const porcento = v => numero(v, 0, '%');
@@ -11,22 +12,33 @@ const AVISO_RATING = '<p class="nota">Rating: aproximação do HLTV 2.0 feita pe
 function pontuacao({ pontuacao: x }) {
   if (x?.tipo !== 11 || !(x.depois || x.antes)) return '';
   const d = x.depois && x.antes ? x.depois - x.antes : null;
-  return `<div class="pontos">${premier(x.depois || x.antes)}${d === null ? '' : ` <span class="${d >= 0 ? 'bom' : 'ruim'}">${d >= 0 ? '+' : ''}${d}</span>`}</div>`;
+  return `<div class="pontos">${premier(x.depois || x.antes)}${d === null ? '' : ` ${variacao(d)}`}</div>`;
+}
+
+const LADOS = { 2: ['tr', 'TR', 'atacando'], 3: ['ct', 'CT', 'defendendo'] };
+/** Um botão por round, separados pelo lado em que o jogador estava. */
+function andamento(eu) {
+  const lados = new Map(eu.economia.map(x => [x.round, x.lado])), partes = [];
+  eu.por_round.forEach((r, i) => {
+    const lado = lados.get(i);
+    if (!partes.length || (lado && partes.at(-1).lado && lado !== partes.at(-1).lado)) partes.push({ lado, rounds: [] });
+    partes.at(-1).lado ??= lado;
+    partes.at(-1).rounds.push([r, i]);
+  });
+  return `<div class="andamento">${partes.map(({ lado, rounds }) => { const [classe, nome, faz] = LADOS[lado] || []; return `<div><small>${nome ? `<b class="${classe}">De ${nome}</b>, ${faz}` : 'Rounds'}: ${
+    rounds.filter(([r]) => r.venceu).length} de ${rounds.length} vencidos</small><div class="tracos">${rounds.map(([r, i]) => {
+    const texto = `Round ${i + 1}: ${r.venceu ? 'vencido' : 'perdido'}, ${qtd(r.k, 'kill')}`;
+    return `<button data-ver-round="${i}" class="${r.venceu ? 'ganhou' : ''}" title="${texto}" aria-label="${texto}">${i + 1}</button>`;
+  }).join('')}</div></div>`; }).join('')}</div>`;
 }
 
 export function topo({ p, eu, data }) {
   const a = p.pontos[eu.time], b = p.pontos[1 - eu.time];
   const [texto, classe] = a > b ? ['Vitória', 'bom'] : a < b ? ['Derrota', 'ruim'] : ['Empate', 'medio'];
-  const lados = new Map(eu.economia.map(x => [x.round, x.lado]));
-  // um traço por round, com um espaço maior na troca de lado
-  const rounds = eu.por_round.map((r, i) => {
-    const trocou = i && lados.has(i) && lados.has(i - 1) && lados.get(i) !== lados.get(i - 1);
-    return `<i class="${r.venceu ? 'ganhou' : ''}${trocou ? ' trocou' : ''}" title="Round ${i + 1}${lados.has(i) ? `, de ${lados.get(i) === 3 ? 'CT' : 'TR'}` : ''}: ${r.venceu ? 'vencido' : 'perdido'} · ${r.k} kill${r.k === 1 ? '' : 's'}"></i>`;
-  }).join('');
   return capa(p.mapa, { alto: `<span class="resultado ${classe}">${texto}</span><time>${data} · ${p.inicios.length} rounds</time>`,
-    titulo: `<div class="placar"><b class="${classe}">${a}</b><span>:</span><b>${b}</b></div>${pontuacao(eu)}`,
-    itens: [['Rating', numero(eu.rating, 2), faixa(eu.rating, [1.1, .9])], ['K / A / D', `${eu.kills}/${eu.assist}/${eu.mortes}`], ['ADR', numero(eu.adr)], ['Headshot', porcento(eu.hs)], ['KAST', porcento(eu.kast)]],
-    pe: `<div class="andamento" role="img" aria-label="Rounds: ${eu.por_round.filter(r => r.venceu).length} vencidos de ${eu.por_round.length}">${rounds}</div>` });
+    titulo: `<div class="placar"><b class="${classe}">${a}</b><span>x</span><b>${b}</b></div>${pontuacao(eu)}`,
+    itens: [['Rating', numero(eu.rating, 2), avaliar('rating', eu.rating)], ['Kills', eu.kills], ['Assist.', eu.assist], ['Mortes', eu.mortes], ['ADR', numero(eu.adr), avaliar('adr', eu.adr)], ['KAST', porcento(eu.kast), avaliar('kast', eu.kast)]],
+    pe: andamento(eu) });
 }
 
 // ---- Sua partida
@@ -46,23 +58,36 @@ function destaques({ p, eu }) {
     `<span class="destaque"><b>${x.lugar}º</b> ${x.rotulo} <span>${x.texto}</span></span>`).join('')}<small>posição entre os ${total} jogadores</small></div>` : '';
 }
 
-function comparativo({ eu, historico, arquivo }) {
-  const antes = historico.slice(0, Math.max(0, historico.findIndex(h => h.demo === arquivo))).slice(-30);
+const antesDesta = ({ historico, arquivo }) => historico.slice(0, Math.max(0, historico.findIndex(h => h.demo === arquivo))).slice(-30);
+
+/** Cada número contra a média das partidas anteriores: a barra sai do meio, para a direita quando foi melhor. */
+function comparativo(ctx) {
+  const { eu } = ctx, antes = antesDesta(ctx);
   const linhas = [['Rating (aprox.)', 'rating', 2], ['Kills', 'kills', 0], ['K/D', 'kd', 2], ['ADR', 'adr', 0], ['KAST', 'kast', 0, '%'],
-    ['Headshot', 'hs', 0, '%'], ['Dano de utilitária', 'dano_util', 0]].map(([rotulo, k, casas, fim = '']) => {
-    const m = media(antes.map(h => h[k]).filter(v => v !== null));
+    ['Headshot', 'hs', 0, '%'], ['Dano de utilitária', 'dano_util', 0]].map(([nome, k, casas, fim = '']) => {
+    const m = mediaNum(antes, k);
     const agora = +eu[k].toFixed(casas), passado = m === null ? null : +m.toFixed(casas);
     const classe = passado === null || agora === passado ? '' : agora > passado ? 'bom' : 'ruim';
-    return `<div class="lin"><span class="cresce">${rotulo}</span><b class="valor ${classe}">${numero(agora, casas, fim)}</b>
-      <span class="valor" style="color:var(--texto-2)">${numero(passado, casas, fim)}</span></div>`;
+    const largura = classe ? Math.min(50, 50 * Math.abs(agora - passado) / (Math.abs(passado) || 1)) : 0;
+    return `<span>${rotulo(nome)}</span><b class="${classe}">${numero(agora, casas, fim)}</b>
+      <div class="diferenca" role="img" aria-label="${{ bom: 'acima da média', ruim: 'abaixo da média' }[classe] || 'igual à média'}"><i class="${classe}" style="width:${largura}%"></i></div><span class="passado">${numero(passado, casas, fim)}</span>`;
   }).join('');
-  return `<div class="cx"><div class="entre"><h3>Você nesta partida</h3><span class="rot">${
-    antes.length ? `Média das anteriores (${antes.length})` : 'Sem partidas anteriores'}</span></div>${linhas}</div>`;
+  return `<div class="cx"><h2>Você contra a sua média</h2><div class="comparativo"><small></small><small>nesta</small><small>abaixo | acima</small><small>média</small>${linhas}</div>
+    <p class="nota">${antes.length ? `Média das ${qtd(antes.length, 'partida')} antes desta.` : 'Ainda não há partidas anteriores a esta para comparar.'}</p></div>`;
+}
+
+/** O que a partida mostrou, em frases, e depois as dicas do motor. */
+function leitura(ctx) {
+  const { eu } = ctx, antes = mediaNum(antesDesta(ctx), 'rating'), { 2: tr, 3: ct } = eu.rating_lado, falas = [];
+  if (antes !== null) falas.push([eu.rating >= antes ? 'bom' : 'ruim', `Seu rating foi ${numero(eu.rating, 2)}, ${eu.rating >= antes ? 'acima' : 'abaixo'} da sua média de ${numero(antes, 2)}.`]);
+  if (tr !== undefined && ct !== undefined && Math.abs(tr - ct) > .3) falas.push(['', `Você rendeu mais de ${ct > tr ? 'CT' : 'TR'}: rating ${numero(Math.max(tr, ct), 2)}, contra ${numero(Math.min(tr, ct), 2)} do outro lado.`]);
+  return `<div class="cx"><h2>Leitura da partida</h2>${falas.map(([tipo, t]) => `<div class="fala ${tipo}">${comTermos(t)}</div>`).join('')}${
+    eu.dicas.length ? `<h3>O que melhorar</h3>${eu.dicas.map(d => `<div class="fala">${comTermos(d)}</div>`).join('')}` : ''}</div>`;
 }
 
 // ---- cartões de lances: recorte do radar, o que aconteceu e os botões. `mortes`: índices em p.mortes, para o recorte
 
-const FEITOS = { 2: '2 KILLS', 3: '3 KILLS', 4: '4 KILLS', 5: 'ACE' };
+const FEITOS = { 2: '2 kills', 3: '3 kills', 4: '4 kills', 5: 'ACE: 5 kills' };
 
 function cartaoDeLance({ p, eu, guardada }, { n, seg, classe, selo, titulo, etiquetas, corpo, mortes }) {
   const r = eu.por_round[n], lado = eu.economia.find(x => x.round === n);
@@ -70,7 +95,7 @@ function cartaoDeLance({ p, eu, guardada }, { n, seg, classe, selo, titulo, etiq
     <div class="selo">${selo}</div><div class="corpo"><div class="entre"><b class="titulo">${titulo}</b><span class="rot">Round ${n + 1} · ${relogio(seg)}</span></div>
     <div class="etiquetas">${[lado && `<span class="${lado.lado === 3 ? 'ct' : 'tr'}">${lado.lado === 3 ? 'CT' : 'TR'}</span>`, `<span class="${r?.venceu ? 'bom' : 'ruim'}">${r?.venceu ? 'Round vencido' : 'Round perdido'}</span>`,
     lado && lado.compra !== 'Completa' && `<span>${esc(lado.compra)}</span>`, ...etiquetas.map(x => `<span>${x}</span>`)].filter(Boolean).join('')}</div>${corpo}
-    <div class="botoes"><button class="principal" data-replay="${n}" data-seg="${seg}"${p.radar ? '' : ' disabled'}>▶ Replay 2D</button>
+    <div class="botoes"><button class="principal" data-replay="${n}" data-seg="${seg}"${p.radar ? '' : ' disabled'}>Ver no replay 2D</button>
     ${guardada ? '' : `<button data-jogo="${Math.max(0, Math.trunc(p.inicios[n] + (seg - 5) * 64))}">No jogo</button>`}</div></div></article>`;
 }
 
@@ -96,11 +121,11 @@ function paraRever(ctx) {
   return grupos.sort((a, b) => peso(b) - peso(a)).map(g => {
     const [n, seg] = g[0], textos = g.map(x => x[2]), i = p.mortes.findIndex(m => m.round === n && m.em === eu.sid && Math.abs(m.seg - seg) < .1);
     const flash = textos.find(t => /flash cegou/.test(t));
-    if (flash || i < 0) return cartaoDeLance(ctx, { n, seg, classe: 'rever flash', selo: '⚡', titulo: esc(flash || textos[0]), etiquetas: [], mortes: [],
+    if (flash || i < 0) return cartaoDeLance(ctx, { n, seg, classe: 'rever flash', selo: 'Flash em aliado', titulo: esc(flash || textos[0]), etiquetas: [], mortes: [],
       corpo: flash ? '<p>Avise antes de jogar ou estoure mais alto, para o companheiro virar o rosto.</p>' : '' });
     const m = p.mortes[i], granadas = textos.join(' ').match(/com (\d+) granadas/)?.[1], primeira = textos.some(t => /Primeira morte/.test(t));
     const dist = metros(m.pem, m.pde), meu = m.lem && lugar(m.lem), dele = m.lde && lugar(m.lde);
-    return cartaoDeLance(ctx, { n, seg, classe: 'rever', selo: '☠', mortes: m.de ? [i] : [], titulo: primeira ? 'Primeira morte do round, sem troca' : `Morreu com ${granadas} granadas`,
+    return cartaoDeLance(ctx, { n, seg, classe: 'rever', selo: 'Sua morte', mortes: m.de ? [i] : [], titulo: primeira ? 'Primeira morte do round, sem troca' : `Morreu com ${granadas} granadas`,
       etiquetas: [primeira && granadas && `${granadas} granadas sem usar`, dist !== null && `${Math.round(dist)} m`].filter(Boolean),
       corpo: `<p class="quem">${m.de ? `${comArma(m)}<span>${nomeDe(p, m.de)}</span>` : 'Sem assassino'}</p><p>${[meu && `Você: <b>${esc(meu)}</b>`, dele && `Ele: <b>${esc(dele)}</b>`].filter(Boolean).join(' · ')}</p>
         <p>${primeira ? 'Dava para esperar uma flash ou um companheiro por perto?' : 'Alguma dessas granadas abriria o espaço antes do duelo?'}</p>` });
@@ -108,15 +133,15 @@ function paraRever(ctx) {
 }
 
 // os 3 principais à vista; o resto a um clique
-const lances = (nome, l) => l.length ? `<h2>${nome}</h2><div class="lances">${l.slice(0, 3).join('')}</div>${
+const lances = (nome, texto, l) => l.length ? `<h2>${nome}</h2><p class="nota">${texto}</p><div class="lances">${l.slice(0, 3).join('')}</div>${
   l.length > 3 ? `<details class="mais"><summary>Ver mais ${l.length - 3}</summary><div class="lances">${l.slice(3).join('')}</div></details>` : ''}` : '';
 
 export function suaPartida(ctx) {
   const { eu } = ctx;
   const highlights = eu.por_round.map((r, n) => [n, r.k]).filter(([, k]) => k >= 2).sort((a, b) => b[1] - a[1]).map(([n]) => highlight(ctx, n)).filter(Boolean);
-  return `<div class="colunas">${comparativo(ctx)}<div class="cx"><h3>O que melhorar</h3>${eu.dicas.map(d => `<div class="dica">${esc(d)}</div>`).join('')}</div></div>
+  return `<div class="colunas">${comparativo(ctx)}${leitura(ctx)}</div>
     ${destaques(ctx)}
-    ${lances('Lances para rever', paraRever(ctx))}${lances('Seus highlights', highlights)}`;
+    ${lances('Lances para rever', 'Da morte que mais custou ao time para a que menos custou.', paraRever(ctx))}${lances('Seus melhores lances', 'Rounds com 2 kills ou mais.', highlights)}`;
 }
 
 export function comandosDoJogo(id, tick) {
@@ -131,19 +156,19 @@ export function comandosDoJogo(id, tick) {
 
 // ---- Visão geral e Detalhes
 
-function placar({ p, eu }, colunas, ordem) {
-  return [eu.time, 1 - eu.time].map(t => tabelaTime(`${t === eu.time ? 'Seu time' : 'Adversários'} · ${p.pontos[t]}`, t === eu.time, colunas,
-    p.jogadores.filter(x => x.time === t).sort((a, b) => b[ordem] - a[ordem]), eu.sid)).join('');
+function placar({ p, eu }, colunas, ordem, grupos) {
+  return [eu.time, 1 - eu.time].map(t => tabelaTime(`${t === eu.time ? 'Seu time' : 'Adversários'}: ${p.pontos[t]}`, t === eu.time, colunas,
+    p.jogadores.filter(x => x.time === t).sort((a, b) => b[ordem] - a[ordem]), eu.sid, grupos)).join('') + CORES_DO_PLACAR;
 }
 
 export function visaoGeral(ctx) {
   const { jogadores } = ctx.p;
   const col = (nome, k, formato, limites) => [nome, x => x[k], formato, limites, Math.max(...jogadores.map(x => x[k])) || 1];
   const podio = [...jogadores].sort((a, b) => b.rating - a.rating).slice(0, 3).map((x, i) =>
-    `<div class="cx podio entre"><div><div class="rot">${i + 1}º lugar</div><b>${esc(x.nome)}</b></div><div class="nota-redonda">${numero(x.rating, 2)}</div></div>`).join('');
+    `<div class="cx podio entre"><div><div class="rot">${i + 1}º melhor da partida</div><b>${esc(x.nome)}</b></div><div class="nota-redonda" title="Rating">${numero(x.rating, 2)}</div></div>`).join('');
   const comPremier = jogadores.some(x => x.pontuacao?.tipo === 11 && x.pontuacao.antes);
-  return `<div class="fila">${podio}</div>${placar(ctx, [...(comPremier ? [['Premier', x => x.pontuacao?.antes || 0, v => v ? premier(v) : '–']] : []), col('Rating', 'rating', fixo(2), [1.1, .9]), col('K/D', 'kd', fixo(2), [1.1, .9]),
-    col('ADR', 'adr', fixo(0), [80, 65]), col('KAST', 'kast', porcento, [72, 65]), col('Dano util.', 'dano_util')], 'rating')}${legenda(['Premier', 'Rating', 'K/D', 'ADR', 'KAST', 'Dano util.'])}${AVISO_RATING}`;
+  return `<div class="fila">${podio}</div>${placar(ctx, [...(comPremier ? [['Premier', x => x.pontuacao?.antes || 0, v => v ? premier(v) : '–']] : []), col('Rating', 'rating', fixo(2), 'rating'), col('K/D', 'kd', fixo(2), 'kd'),
+    col('ADR', 'adr', fixo(0), 'adr'), col('KAST', 'kast', porcento, 'kast'), col('Dano util.', 'dano_util')], 'rating')}${AVISO_RATING}`;
 }
 
 export function detalhes(ctx) {
@@ -154,10 +179,9 @@ export function detalhes(ctx) {
   return `${placar(ctx, [col('Kills', 'kills'), col('Assist.', 'assist'), col('Mortes', 'mortes'),
     col('+/-', 'saldo', v => (v >= 0 ? '+' : '') + v, [1, 0]), col('HS', 'hs', porcento), col('2K', 'm2'), ['3K+', x => x.m3 + x.m4 + x.m5],
     col('1ª kill', 'abertura_ganha'), col('1ª morte', 'abertura_perdida'), col('Trocas', 'trocas_feitas'),
-    col('Cegados', 'inimigos_cegados'), col('Gran.', 'granadas')], 'kills')}${legenda(['+/-', 'HS', '2K', '3K+', '1ª kill', '1ª morte', 'Trocas', 'Cegados', 'Gran.'])}
-    <h2>Mira de ${esc(eu.nome)}</h2>${cartoes([['1º tiro de rifle parado', parado === null ? '–' : `${parado}%`, parado === null ? '' : faixa(parado, [75, 55])],
-    ['Ajuste de mira (aprox.)', angulo === null ? '–' : numero(angulo, 1, '°')], ['Rajadas medidas', tiros]])}
-    <p class="nota">Ajuste de mira: ângulo até o inimigo 0,5 s antes do seu primeiro dano nele; quanto menor, melhor.</p>
+    col('Cegados', 'inimigos_cegados'), col('Gran.', 'granadas')], 'kills', [['Kills e mortes', 5], ['Rounds fortes', 2], ['Primeiro duelo', 2], ['Ajuda ao time', 3]])}
+    <h2>Mira de ${esc(eu.nome)}</h2><div class="colunas"><div class="cx">${medida('parado_rifle', parado, 'das rajadas de rifle começaram com o jogador parado')}</div>
+    <div class="cx">${medida('ajuste', angulo, `da mira até o adversário, 0,5 s antes do primeiro dano. ${qtd(tiros, 'rajada')} no total`)}</div></div>
     ${Object.keys(armas).length ? barrasDeArmas(armas) : ''}`;
 }
 
@@ -169,8 +193,9 @@ export function utilitarias({ p, eu }) {
     ['Dano fogo', 'dano_fogo'], ['Sobraram', 'perdidas']].map(([nome, k]) => [nome, x => x.util[k]]);
   const nota = ({ util: u }) => u.dano_he + u.dano_fogo + 10 * u.cegados;
   return [eu.time, 1 - eu.time].map(t => tabelaTime(t === eu.time ? 'Seu time' : 'Adversários', t === eu.time, colunas,
-    p.jogadores.filter(x => x.time === t).sort((a, b) => nota(b) - nota(a)), eu.sid)).join('')
-    + '<p class="nota">Cegou: inimigos cegos por mais de 1 s. Seg. cego: tempo somado em inimigos. Sobraram: granadas no inventário na hora da morte.</p>';
+    p.jogadores.filter(x => x.time === t).sort((a, b) => nota(b) - nota(a)), eu.sid,
+    [['Flash', 5], ['Smoke', 1], ['Explosiva (HE)', 2], ['Fogo', 2], ['Sobraram', 1]])).join('')
+    + '<p class="nota">Do jogador que mais rendeu com granadas para o que menos rendeu. Clique no nome de uma coluna para ver o que ela quer dizer.</p>';
 }
 
 export function duelos({ p, eu, rival }) {
@@ -178,31 +203,45 @@ export function duelos({ p, eu, rival }) {
   if (!rivais.length) return '<p class="nota">Nenhum adversário nesta demo.</p>';
   const par = (a, b) => p.duelos[a.sid]?.[b.sid] || { kills: 0, hs: 0, dano: 0, armas: {} };
   // começa por quem mais matou você
-  const dele = rivais.find(x => x.sid === rival) || rivais.toSorted((a, b) => par(b, eu).kills - par(a, eu).kills)[0];
-  const armas = (quem, d) => `<div><h2>Armas de ${esc(quem.nome)} neste duelo</h2>${
+  const porPerigo = rivais.toSorted((a, b) => par(b, eu).kills - par(a, eu).kills);
+  const dele = rivais.find(x => x.sid === rival) || porPerigo[0];
+  const armas = (quem, d) => `<div><h2>${quem === eu ? 'Com que arma você matou' : 'Com que arma ele matou você'}</h2>${
     Object.keys(d.armas).length ? barrasDeArmas(d.armas) : '<p class="nota">Nenhuma kill.</p>'}</div>`;
   const da = par(eu, dele), db = par(dele, eu);
-  return `<label class="campo" style="margin-bottom:14px">Adversário <select data-rival>${rivais.map(x =>
-    `<option value="${x.sid}"${x === dele ? ' selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>
+  return `<div class="escolha" role="group" aria-label="Adversário: suas kills x kills dele">${porPerigo.map(x =>
+    `<button data-rival="${x.sid}" aria-pressed="${x === dele}">${esc(x.nome)} <b>${par(eu, x).kills} x ${par(x, eu).kills}</b></button>`).join('')}</div>
     ${confronto(eu.nome, dele.nome, da, db)}<div class="colunas">${armas(eu, da)}${armas(dele, db)}</div>`;
 }
 
 // ---- Round a round
 
-export function roundARound({ eu }) {
-  const notas = [['Rating (aprox.)', eu.rating], ['Rating TR', eu.rating_lado[2]], ['Rating CT', eu.rating_lado[3]]].filter(x => x[1] !== undefined);
+/** O que aconteceu num round: compra, resultado e cada duelo do jogador. */
+function detalheDoRound({ p, eu }, i) {
+  const r = eu.por_round[i], e = eu.economia.find(x => x.round === i), duelos = p.mortes.filter(m => m.round === i && ((m.de === eu.sid && m.inimigo) || m.em === eu.sid));
+  return `<div class="detalhe"><div class="entre"><h3>Round ${i + 1}: <span class="${r.venceu ? 'bom' : 'ruim'}">${r.venceu ? 'vencido' : 'perdido'}</span></h3><button data-replay="${i}" data-seg="0"${p.radar ? '' : ' disabled'}>Ver no replay 2D</button></div>
+    <p>${e ? `De ${LADOS[e.lado][1]}. Compra: ${rotulo(e.compra)}, com $${numero(e.valor)} em equipamento. ` : ''}${qtd(r.k, 'kill')}, ${qtd(r.a, 'assistência')} e ${r.d ? 'você morreu' : 'você sobreviveu'}.</p>
+    ${duelos.length ? `<ol class="feitas">${duelos.map(m => `<li><time>${relogio(m.seg)}</time>${comArma(m)}<span>${m.em === eu.sid ? `<b class="ruim">Morreu</b>${m.de ? ` para ${nomeDe(p, m.de)}` : ''}` : `<b class="bom">Matou</b> ${nomeDe(p, m.em)}`}${
+      (l => l ? ` · ${esc(lugar(l))}` : '')(m.em === eu.sid ? m.lem : m.lde)}</span></li>`).join('')}</ol>` : ''}</div>`;
+}
+
+export function roundARound(ctx) {
+  const { eu } = ctx, pior = eu.por_round.reduce((b, r, i, l) => r.impacto < l[b].impacto ? i : b, 0), round = ctx.roundVisto ?? pior;
   const venceu = v => ({ html: v ? '<b class="bom">vencido</b>' : '<b class="ruim">perdido</b>' }), compras = {};
   for (const r of eu.economia) {
     const c = compras[r.compra] ??= [r.compra, 0, 0, 0];
     c[1]++; c[2] += r.venceu; c[3] += r.kills;
   }
-  const economia = eu.economia.length ? `<h2>Economia</h2>${tabela(['Compra', 'Rounds', 'Vitórias', 'Kills'], ['Pistol', 'Eco', 'Forçado', 'Completa'].map(k => compras[k]).filter(Boolean))}
+  const compra = k => ({ html: rotulo(k) });
+  const economia = eu.economia.length ? `<div class="cx"><h2>${termo('bolso')}: o que cada compra rendeu</h2>${tabela(['Compra', 'Rounds', 'Vitórias', 'Kills'],
+    ['Pistol', 'Eco', 'Forçado', 'Completa'].filter(k => compras[k]).map(k => [compra(k), ...compras[k].slice(1)]))}
     <details class="mais"><summary>Ver a compra de cada round</summary>${tabela(['Round', 'Lado', 'Equipamento', 'Compra', 'Kills', 'Resultado'], eu.economia.map(r =>
-    [r.round + 1, r.lado === 3 ? 'CT' : 'TR', `$${numero(r.valor)}`, r.compra, r.kills, venceu(r.venceu)]))}</details>` : '';
-  const clutches = eu.clutches.length ? `<h2>Clutches</h2>${tabela(['Round', 'Situação', 'Resultado'], eu.clutches.map(c =>
-    [c.round + 1, `1v${c.contra}`, venceu(c.venceu)]))}` : '';
-  return `${cartoes(notas.map(([r, v]) => [r, numero(v, 2), faixa(v, [1.1, .9])]))}${graficoImpacto(eu.por_round)}
-    <p class="nota">Impacto é uma conta própria deste app: kills, assistências, dano e abertura somam; morrer desconta, e menos se a morte for trocada.</p>${economia}${clutches}`;
+    [r.round + 1, r.lado === 3 ? 'CT' : 'TR', `$${numero(r.valor)}`, compra(r.compra), r.kills, venceu(r.venceu)]))}</details></div>` : '';
+  const clutches = `<div class="cx"><h2>${termo('clutch', 'Clutches')}</h2>${eu.clutches.length ? tabela(['Round', 'Situação', 'Resultado'], eu.clutches.map(c =>
+    [c.round + 1, `você contra ${c.contra}`, venceu(c.venceu)])) : '<p>Você não ficou sozinho no fim de nenhum round.</p>'}</div>`;
+  const lados = [2, 3].map(k => { const [classe, nome, faz] = LADOS[k]; return `<div class="cx lado-jogador" style="--lado:var(--${classe})"><h3>De ${nome}, ${faz}</h3>${
+    eu.rating_lado[k] === undefined ? '<p class="nota">Sem rounds deste lado.</p>' : medida('rating', eu.rating_lado[k], 'deste lado, nesta partida')}</div>`; }).join('');
+  return `<div class="colunas">${lados}</div>${graficoImpacto(eu.por_round, round, detalheDoRound(ctx, round))}
+    <div class="colunas">${economia}${clutches}</div>${AVISO_RATING}`;
 }
 
 // ---- Evolução (aberta pela barra lateral, não depende da partida)
@@ -211,7 +250,8 @@ const taxaDeVitorias = lista => {
   const validas = lista.filter(h => h.venceu !== null);
   return validas.length ? `${Math.round(100 * validas.filter(h => h.venceu === 1).length / validas.length)}%` : '–';
 };
-const mediaDe = (lista, k, casas = 2) => numero(media(lista.map(h => h[k]).filter(v => v !== null)), casas);
+const mediaNum = (lista, k) => media(lista.map(h => h[k]).filter(v => v !== null));
+const mediaDe = (lista, k, casas = 2) => numero(mediaNum(lista, k), casas);
 
 // usados também na tela inicial
 export const botaoDaSugestao = ({ ir }, classe = '') => {
@@ -224,19 +264,17 @@ export const SETA = { 1: ['▲', 'bom'], 0: ['=', ''], '-1': ['▼', 'ruim'] };
 
 /** O que fazer para melhorar, juntando todas as medidas (motor/sugestoes.py). */
 export function sugestoes(s) {
-  const cartoes = s.lista.map((x, i) => `<article class="cx sugestao ${x.forte ? 'forte' : ''}"><div class="entre"><h3>${i + 1}. ${esc(x.titulo)}</h3>${x.forte ? '<span class="rot">Prioridade</span>' : ''}</div><p>${esc(x.porque)}</p>
-      <ul>${x.fazer.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${botaoDaSugestao(x)}</article>`).join('');
-  const linhas = [
-    s.tendencia.length && `Últimas 5 partidas contra as anteriores: ${s.tendencia.map(t => `${t.nome} <b class="${SETA[t.rumo][1]}">${SETA[t.rumo][0]} ${t.agora}</b> (antes ${t.antes})`).join(' · ')}`,
-    s.fortes.length && `Continue assim: você ${esc(s.fortes.join(', '))}.`,
-    s.treino >= 3 && `Seu último treino salvo no 5e_aimhub foi há ${s.treino} dias.`].filter(Boolean);
-  return `<h2>O que fazer para melhorar</h2>${s.pausa ? `<div class="fala ruim"><b>Na última sessão, sinal de cansaço:</b> ${esc(s.pausa.motivo)}. Uma pausa ajuda mais que outra partida.</div>` : ''}
+  const cartoes = s.lista.map((x, i) => `<article class="cx sugestao ${x.forte ? 'forte' : ''}">${x.forte ? '<span class="rot">Comece por esta</span>' : ''}<h3>${i + 1}. ${esc(x.titulo)}</h3><p>${comTermos(x.porque)}</p>
+      <ul>${x.fazer.map(t => `<li>${comTermos(t)}</li>`).join('')}</ul>${botaoDaSugestao(x)}</article>`).join('');
+  const tendencia = s.tendencia.length ? `<h2>Últimas 5 partidas contra as anteriores</h2><div class="fila">${s.tendencia.map(t =>
+    `<div class="cx med"><div class="nome">${rotulo(t.nome)}</div><div class="val">${t.agora} <small class="${SETA[t.rumo][1]}">${{ 1: '▲ subiu', 0: '= igual', '-1': '▼ caiu' }[t.rumo]}</small></div><p>antes: ${t.antes}</p></div>`).join('')}</div>` : '';
+  return `${tendencia}<h2>O que fazer para melhorar</h2>${s.pausa ? `<div class="fala ruim"><b>Na última sessão, sinal de cansaço:</b> ${esc(s.pausa.motivo)}. Uma pausa ajuda mais que outra partida.</div>` : ''}
     ${cartoes ? `<div class="sugestoes">${cartoes}</div>` : `<div class="dica">${semSugestao(s)}</div>`}
-    ${linhas.map(t => `<p class="nota">${t}</p>`).join('')}${cartoes ? `<p class="nota">Tirado de ${s.partidas} partida${s.partidas === 1 ? '' : 's'} analisada${s.partidas === 1 ? '' : 's'}, da mais urgente para a menos.${s.partidas < 5 ? ' Com tão poucas, tome como indício.' : ''}</p>` : ''}`;
+    ${s.fortes.length ? `<div class="fala bom"><b>Continue assim:</b> você ${esc(s.fortes.join(', '))}.</div>` : ''}${s.treino >= 3 ? `<p class="nota">Seu último treino salvo no 5e_aimhub foi há ${s.treino} dias.</p>` : ''}${cartoes ? `<p class="nota">Tirado de ${s.partidas} partida${s.partidas === 1 ? '' : 's'} analisada${s.partidas === 1 ? '' : 's'}, da mais urgente para a menos.${s.partidas < 5 ? ' Com tão poucas, tome como indício.' : ''}</p>` : ''}`;
 }
 
 const diaHora = d => d.replace(/^(\d+)-(\d+)-(\d+)/, '$3/$2/$1');  // no banco é ano-mês-dia, que ordena sozinho
-const corDoRating = v => ({ html: `<b class="${v === null ? '' : faixa(v, [1.1, .9])}">${numero(v, 2)}</b>` });
+const corDoRating = v => ({ html: numero(v, 2), classe: avaliar('rating', v) });
 
 /** Tela da barra lateral, com todas as partidas já abertas do jogador. `nome` pode faltar. */
 export function evolucao(historico, nome = '') {
@@ -246,22 +284,25 @@ export function evolucao(historico, nome = '') {
     const [letra, classe] = { 1: ['V', 'bom'], 0: ['D', 'ruim'], 0.5: ['E', 'medio'] }[h.venceu] || ['–', ''];
     return `<span class="${classe}" title="${esc(`${diaHora(h.data)} · ${nomeMapa(h.mapa)}`)}">${letra}</span>`;
   }).join('');
-  const topo = `<div class="partida evolucao com-mapa" style="${fundoDoMapa(historico.at(-1).mapa)}">
-    <div class="bloco resultado">EVOLUÇÃO</div>${nome ? `<div class="bloco">${esc(nome)}</div>` : ''}<div class="bloco forma" aria-label="Últimas partidas, da mais antiga para a mais nova">${forma}</div>
-    <div class="nums">${numeros([['Partidas', historico.length], ['Vitórias', taxaDeVitorias(historico)], ['Rating', mediaDe(historico, 'rating')],
-      ['ADR', mediaDe(historico, 'adr', 0)], ['K/D', mediaDe(historico, 'kd')]])}</div></div>`;
-  const rotulos = historico.map((h, i) => `${i + 1}. ${nomeMapa(h.mapa)}`);
+  const vitorias = historico.filter(h => h.venceu === 1).length;
+  const topo = `${cabecalho('Evolução', `${nome ? `${esc(nome)}: ` : ''}${qtd(historico.length, 'partida')}, ${qtd(vitorias, 'vitória')}. Se você está melhorando, em quê e onde.`,
+    `<div class="forma" role="img" aria-label="Últimas partidas, da mais antiga para a mais nova">${forma}</div>`)}
+    ${cartoes([['Vitórias', taxaDeVitorias(historico)], ...[['Rating', 'rating', 2], ['ADR', 'adr', 0], ['K/D', 'kd', 2]].map(([r, k, casas]) =>
+    [r, mediaDe(historico, k, casas), avaliar(k, mediaNum(historico, k))])])}`;
+  const rotulos = historico.map(h => `${diaHora(h.data).slice(0, 5)} ${nomeMapa(h.mapa)}`);
+  // todos os gráficos já vão prontos; os botões só escolhem qual aparece
+  const medidas = [['rating', 'Rating', 'Rating'], ['adr', 'ADR', 'Dano por round'], ['kast', 'KAST', 'Rounds em que ajudou'], ['kd', 'K/D', 'Kills por morte'], ['hs', 'Headshot', 'Na cabeça']];
   const graficos = historico.length < 2
     ? '<div class="dica">Os gráficos aparecem com pelo menos 2 partidas do mesmo jogador. Abra outra partida no Início.</div>'
-    : `<div class="colunas">${[['adr', 'ADR'], ['kd', 'K/D'], ['kast', 'KAST %'], ['hs', 'HS %']].map(([k, titulo]) =>
-      linhaDoTempo(titulo, rotulos, historico.map(h => h[k]))).join('')}</div>`;
-  const mediaNum = (l, k) => media(l.map(h => h[k]).filter(v => v !== null));
+    : `<div class="escolha" role="group" aria-label="Medida">${medidas.map(([k, , curto], i) => `<button data-medida="${k}" aria-pressed="${!i}">${curto}</button>`).join('')}</div>
+      ${medidas.map(([k, nome], i) => { const l = historico.map((h, j) => [rotulos[j], h[k]]).filter(x => x[1] !== null);
+    return `<div data-grafico="${k}"${i ? ' hidden' : ''}>${l.length ? linhaDoTempo(nome, l.map(x => x[0]), l.map(x => x[1])) : '<p class="nota">Sem dados desta medida.</p>'}</div>`; }).join('')}`;
   const porMapa = tabela(['Mapa', 'Partidas', 'Vitórias', 'Rating', 'Rating TR', 'Rating CT', 'ADR', 'KAST'], grupos.map(([mapa, g]) =>
     [nomeMapa(mapa), g.length, taxaDeVitorias(g), ...['rating', 'rating_tr', 'rating_ct'].map(k => corDoRating(mediaNum(g, k))), mediaDe(g, 'adr', 0), porcento(mediaNum(g, 'kast'))]));
   const partidas = tabela(['Data', 'Mapa', 'Resultado', 'Rating', 'K/D', 'ADR', 'HS', 'KAST'], historico.toReversed().map(h => {
     const [texto, classe] = { 1: ['Vitória', 'bom'], 0: ['Derrota', 'ruim'], 0.5: ['Empate', 'medio'] }[h.venceu] || ['–', ''];
     return [diaHora(h.data), nomeMapa(h.mapa), { html: `<b class="${classe}">${texto}</b>` }, corDoRating(h.rating), numero(h.kd, 2), numero(h.adr), porcento(h.hs), porcento(h.kast)];
   }));
-  return `${topo}<div data-sugestoes></div><h2>Como você vem jogando</h2>${graficos}<h2>Por mapa e lado</h2>${porMapa}
+  return `${topo}<div data-sugestoes></div><h2>Partida a partida</h2>${graficos}<h2>Por mapa e lado</h2>${porMapa}
     <details class="mais"><summary>Ver ${qtd(historico.length, 'partida')} uma a uma</summary>${partidas}</details>`;
 }

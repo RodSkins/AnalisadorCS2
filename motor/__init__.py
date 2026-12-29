@@ -2,7 +2,7 @@
 import os, sys
 from pathlib import Path
 
-VERSAO_APP = "1.1.0"  # a do instalador e a da release (v1.1.0); aumentar antes de montar uma versão nova
+VERSAO_APP = "1.2.0"  # a do instalador e a da release (vX.Y.Z); aumentar antes de montar uma versão nova
 INSTALADO = getattr(sys, "frozen", False)  # aberto pelo .exe do instalador, e não pelo código
 RAIZ = Path(__file__).resolve().parent.parent
 # o que o aplicativo grava. Instalado, fica fora da pasta do programa, para sobreviver a atualizações

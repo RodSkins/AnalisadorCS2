@@ -1,8 +1,9 @@
 // Tela Treino: evolução no 5e_aimhub por modo treinado e, quando houver, pelas gravações, que medem HS e movimento.
 import { dataHora, esc, media, qtd } from './util.js';
-import { cartoes, explica, linhaDoTempo, tabela } from './blocos.js';
+import { cabecalho, cartoes, explica, linhaDoTempo, medidor, tabela } from './blocos.js';
 import { n, tempo } from './perfil.js';
 import { nomeArma } from './armas.js';
+import { rotulo } from './termos.js';
 
 // um gráfico por medida, pulando os treinos em que ela não pôde ser calculada
 const graficos = (lista, medidas) => `<div class="colunas">${medidas.map(([k, titulo]) => {
@@ -63,17 +64,23 @@ function chegada(g) {
     ${explica('A gravação não traz a posição do bot, então o ponto do headshot vale como a cabeça, e o app vê onde seu primeiro movimento parou em relação a ele. Só entram headshots dados parado ou devagar, com giro de 3° ou mais. Tiros errados ficam de fora: neles não dá para saber onde estava a cabeça.')}</div>`;
 }
 
+/** Uma barra de acerto para cada jeito de se mover na hora do tiro. */
+const porMovimento = g => g.movimentos.length ? `<h2>Acerto conforme o movimento</h2><div class="cx">${g.movimentos.map(([nome, q, , acerto]) =>
+  medidor(rotulo(nome), acerto, qtd(q, 'tiro'))).join('')}
+  <p class="nota">Quantos dos primeiros tiros acertaram, conforme você se movia.</p></div>` : '';
+
 function detalhes(g) {
   const bloco = (titulo, cabecalho, linhas, nota = '') => linhas.length > 1 ? `<div class="cx"><h3>${titulo}</h3>${tabela(cabecalho, linhas)}${nota && explica(nota)}</div>` : '';
   const correndo = g.movimentos.reduce((s, [nome, q]) => s + (nome === 'Parado' ? 0 : q), 0);
-  return `${chegada(g)}<h2>Movimento, distância e arma</h2>${g.juntas >= 5 && g.juntas >= correndo * .25 ? `<div class="fala ruim">Em ${g.juntas} dos ${correndo} tiros dados depois de correr, as duas teclas opostas estavam apertadas (A e D, por exemplo). Uma anula a outra e você só desliza. Solte a primeira antes de apertar a oposta.</div>` : ''}
-    <div class="colunas">
-    ${bloco('Como você se movia ao atirar', ['Movimento', 'Tiros', 'Do total', 'Acerto', 'Na cabeça'], g.movimentos.map(([m, q, p, a, h]) => [m, q, pc(p), pc(a), pc(h)]),
+  const mira = chegada(g), movimento = porMovimento(g);
+  return `${mira && movimento ? `<div class="colunas"><div>${mira}</div><div>${movimento}</div></div>` : mira + movimento}${g.juntas >= 5 && g.juntas >= correndo * .25 ? `<div class="fala ruim">Em ${g.juntas} dos ${correndo} tiros dados depois de correr, as duas teclas opostas estavam apertadas (A e D, por exemplo). Uma anula a outra e você só desliza. Solte a primeira antes de apertar a oposta.</div>` : ''}
+    <details class="mais"><summary>Ver as tabelas: movimento, distância, arma, parte do corpo e bala</summary><div class="colunas">
+    ${bloco('Como você se movia ao atirar', ['Movimento', 'Tiros', 'Do total', 'Acerto', 'Na cabeça'], g.movimentos.map(([m, q, p, a, h]) => [{ html: rotulo(m) }, q, pc(p), pc(a), pc(h)]),
     `Só a primeira bala de cada rajada. Calculado pelas suas teclas, com erro possível em cerca de 1 a cada 7 tiros.${g.strafe_ms === null || (g.movimentos.find(m => m[0] === 'Counter-strafe')?.[1] ?? 0) < 5 ? '' : ` No counter-strafe, você atira ${g.strafe_ms} ms depois de ficar preciso.`}`)}
     ${bloco('Por distância', ['Distância', 'Kills', 'Headshot', 'Tiros/kill'], g.distancias.map(([d, k, h, c]) => [d, k, pc(h), n(c, 1)]), 'Distância do bot em cada kill. Tiros errados não têm distância; eles contam na kill seguinte.')}
     ${bloco('Por arma', ['Arma', 'Tiros', 'Acerto', 'Kills', 'Headshot', 'Tiros/kill'], g.armas.map(([a, t, ac, k, h, c]) => [nomeArma(a), t, pc(ac), k, pc(h), n(c, 1)]))}
     ${bloco('Onde você acertou', ['Parte', 'Tiros', 'Dos acertos'], g.partes.map(([p, q, x]) => [p, q, pc(x)]))}
-    ${bloco('Por bala da rajada', ['Bala', 'Tiros', 'Acerto'], g.balas.map(([b, t, a]) => [b, t, pc(a)]))}</div>`;
+    ${bloco('Por bala da rajada', ['Bala', 'Tiros', 'Acerto'], g.balas.map(([b, t, a]) => [b, t, pc(a)]))}</div></details>`;
 }
 
 export function treino({ total, sessoes = [], gravacoes = [], modos = [], csgo = '' }, { lendo, erros }) {
@@ -96,5 +103,5 @@ export function treino({ total, sessoes = [], gravacoes = [], modos = [], csgo =
     <p class="nota">Compare apenas sessões com a mesma arma e a mesma dispersão.</p>`
     : `<div class="dica">${total ? `Até agora: ${n(total.tiros)} tiros, ${n(total.kills)} kills e ${n(total.acerto, 0, '%')} de acerto em ${total.sessoes} sessões. O mapa só guarda essa soma, então a evolução começa no seu próximo treino.`
       : 'Nenhum treino salvo no 5e_aimhub com esta conta.'}</div>`;
-  return `${comGravacao || avisos ? `<h2 style="margin-top:0">Último treino gravado</h2>${avisos}${comGravacao}` : ''}<h2>Treinos no 5e_aimhub</h2>${porSessao}${COMO}`;
+  return `${cabecalho('Treino', 'Sua evolução no mapa de treino 5e_aimhub: acerto, headshot e movimento.')}${comGravacao || avisos ? `<h2>Último treino gravado</h2>${avisos}${comGravacao}` : ''}<h2>Treinos no 5e_aimhub</h2>${porSessao}${COMO}`;
 }

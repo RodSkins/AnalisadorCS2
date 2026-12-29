@@ -1,52 +1,51 @@
 // Pedaços de tela reaproveitados: cada função recebe dados e devolve HTML.
-import { esc, fundoDaCapa, n, nomeMapa, solto } from './util.js';
+import { esc, fundoDaCapa, n, nomeMapa, qtd, solto } from './util.js';
 import { imagem, interno } from './armas.js';
+import { nota as avaliar, rotulo, rotuloDeColuna, selo, termo } from './termos.js';
 
 // cores das faixas do Premier no CS2, de 5.000 em 5.000
 const PREMIER = ['#b0c3d9', '#8cc6ff', '#6a7dff', '#b57bff', '#ee4df5', '#ff5d5d', '#ffd700'];
 export const premier = (pontos, grande) => `<b class="premier${grande ? ' grande' : ''}" style="--tom:${PREMIER[Math.min(6, Math.floor(pontos / 5000))]}" title="Pontuação Premier">${pontos.toLocaleString('pt-BR')}</b>`;
+/** Pontos ganhos ou perdidos. */
+export const variacao = d => `<b class="${d >= 0 ? 'bom' : 'ruim'}">${d >= 0 ? '▲ +' : '▼ '}${n(d)}</b>`;
 
-export const faixa = (v, [bom, ruim]) => v >= bom ? 'bom' : v < ruim ? 'ruim' : '';
+/** Cor para limites que não são de nenhum termo; os outros saem de nota(), em termos.js. */
+export const faixa = (v, [bom, ruim]) => v === null || v === undefined ? '' : v >= bom ? 'bom' : v < ruim ? 'ruim' : 'medio';
 
-export const numeros = itens => itens.map(([rotulo, valor, classe = '']) => `<div class="num"><b class="${classe}">${valor}</b><span class="rot">${rotulo}</span></div>`).join('');
+export const numeros = itens => itens.map(([nome, valor, classe = '']) => `<div class="num"><b class="${classe}">${valor}</b><span class="rot">${rotulo(nome)}</span></div>`).join('');
 
-/** Imagem grande do mapa no alto da tela. `alto`, `titulo` (ao lado do nome) e `pe` já vêm em HTML; `itens` como em numeros(). */
-export const capa = (mapa, { alto = '', titulo = '', itens = [], pe = '' }) => `<div class="capa" style="${fundoDaCapa(mapa)}"><div class="entre alto">${alto}</div>
-  <div class="entre baixo"><div class="nome"><h1>${esc(nomeMapa(mapa))}</h1>${titulo}</div><div class="nums">${numeros(itens)}</div></div>${pe}</div>`;
+/** Título da tela, o que ela responde e, à direita, o que mais houver. */
+export const cabecalho = (titulo, texto, extra = '') => `<header class="cab"><div><h1>${titulo}</h1><p>${texto}</p></div>${extra}</header>`;
 
-export const cartoes = itens => `<div class="fila">${itens.map(([rotulo, valor, classe = '']) =>
-  `<div class="cx cartao"><div class="rot">${rotulo}</div><b class="${classe}">${valor}</b></div>`).join('')}</div>`;
+/** Imagem grande do mapa no alto da tela. `alto`, `titulo` (ao lado do nome) e `pe` já vêm em HTML; `nivel` é o do título; `itens` como em numeros(). */
+export const capa = (mapa, { alto = '', titulo = '', itens = [], pe = '', nivel = 1 }) => `<div class="capa" style="${fundoDaCapa(mapa)}"><div class="entre alto">${alto}</div>
+  <div class="entre baixo"><div class="nome"><h${nivel}>${esc(nomeMapa(mapa))}</h${nivel}>${titulo}</div><div class="nums">${numeros(itens)}</div></div>${pe}</div>`;
 
-// o que cada sigla quer dizer: aparece ao passar o mouse e na legenda dos placares
-const AJUDA = {
-  Rating: 'Nota geral. 1,00 é a média; acima de 1,10 é muito bom', 'K/D': 'Kills divididas por mortes', ADR: 'Dano médio por round',
-  KAST: 'Rounds em que matou, deu assistência, sobreviveu ou foi trocado', 'Dano util.': 'Dano com HE e molotov', Premier: 'Pontuação antes da partida',
-  '+/-': 'Kills menos mortes', HS: 'Kills de headshot', '2K': 'Rounds com 2 kills', '3K+': 'Rounds com 3 kills ou mais',
-  '1ª kill': 'Vezes em que abriu o round matando', '1ª morte': 'Vezes em que foi o primeiro a morrer', Trocas: 'Matou quem tinha acabado de matar um companheiro',
-  Cegados: 'Inimigos cegos por mais de 1 s', 'Gran.': 'Granadas jogadas', 'Seg. cego': 'Segundos de cegueira somados em inimigos', 'Assist. flash': 'Kills de companheiros em inimigos que você cegou',
-  Sobraram: 'Granadas que ainda tinha ao morrer', Equipamento: 'Valor do que carregava no começo do round',
-};
-const titulo = c => AJUDA[c] ? `<th class="ajuda" title="${AJUDA[c]}">${c}</th>` : `<th>${c}</th>`;
-/** Legenda das siglas usadas, fechada até o usuário abrir. */
-export const legenda = colunas => `<details class="legenda"><summary>O que significa cada coluna</summary><dl>${colunas.filter(c => AJUDA[c]).map(c => `<div><dt>${c}</dt><dd>${AJUDA[c]}</dd></div>`).join('')}</dl></details>`;
+/** Números lado a lado. Item: [rótulo, valor, classe]. */
+export const cartoes = itens => `<div class="fila">${itens.map(([nome, valor, classe = '']) =>
+  `<div class="cx med"><div class="nome">${rotulo(nome)}</div><div class="val">${valor} ${selo(classe)}</div></div>`).join('')}</div>`;
 
 /** Explicação longa, fechada até o usuário abrir. */
 export const explica = (texto, nome = 'Como isto é medido') => `<details class="legenda"><summary>${nome}</summary><p class="nota">${texto}</p></details>`;
 
-export const tabela = (cabecalho, linhas) => `<div class="rola"><table><tr>${cabecalho.map(titulo).join('')}</tr>${
-  linhas.map(l => `<tr>${l.map(v => `<td>${v?.html ?? esc(solto(v))}</td>`).join('')}</tr>`).join('')}</table></div>`;
+export const tabela = (cabecalho, linhas) => `<div class="rola"><table><tr>${cabecalho.map(c => `<th scope="col">${rotuloDeColuna(c)}</th>`).join('')}</tr>${
+  linhas.map(l => `<tr>${l.map(v => `<td class="${v?.classe ?? ''}">${v?.html ?? esc(solto(v))}</td>`).join('')}</tr>`).join('')}</table></div>`;
 
-// colunas: [cabeçalho, valor(jogador), formato, [bom, ruim] ou null, maior valor para a barra ou null]
-export function tabelaTime(nomeDoTime, meu, colunas, linhas, eu) {
-  const corpo = linhas.map(x => `<tr class="${x.sid === eu ? 'eu' : ''}"><td>${esc(x.nome)}</td>${
+// colunas: [cabeçalho, valor(jogador), formato, termo que dá a cor (ou [bom, ruim], ou null), maior valor para a barra ou null]
+// grupos: [nome, quantas colunas], para quando são muitas
+export function tabelaTime(nomeDoTime, meu, colunas, linhas, eu, grupos = null) {
+  const corpo = linhas.map(x => `<tr class="${x.sid === eu ? 'eu' : ''}"><td title="${esc(x.nome)}">${esc(x.nome)}</td>${
     colunas.map(([, valor, formato, limites, maior]) => {
       const v = valor(x);
-      return `<td class="${limites ? faixa(v, limites) : ''} ${maior ? 'barra-dado' : ''}"${
+      return `<td class="${!limites ? '' : Array.isArray(limites) ? faixa(v, limites) : avaliar(limites, v)} ${maior ? 'barra-dado' : ''}"${
         maior ? ` style="--pct:${(Math.max(v, 0) / maior).toFixed(2)}"` : ''}>${formato ? formato(v) : solto(v)}</td>`;
     }).join('')}</tr>`).join('');
-  return `<div class="cx rola"><table class="times" style="--time:var(--${meu ? 'meu-time' : 'adversario'})"><tr><th>${nomeDoTime}</th>${
-    colunas.map(c => titulo(c[0])).join('')}</tr>${corpo}</table></div>`;
+  const alto = grupos ? `<tr class="grupos"><th></th>${grupos.map(([nome, q]) => `<th colspan="${q}" scope="colgroup">${nome}</th>`).join('')}</tr>` : '';
+  return `<div class="cx"><h2 class="${meu ? 'meu' : 'dele'}">${nomeDoTime}</h2><div class="rola"><table class="times" style="--time:var(--${meu ? 'meu-time' : 'adversario'})">${alto}<tr><th scope="col">Jogador</th>${
+    colunas.map(c => `<th scope="col">${rotuloDeColuna(c[0])}</th>`).join('')}</tr>${corpo}</table></div></div>`;
 }
+/** Uma vez embaixo dos placares. */
+export const CORES_DO_PLACAR = '<p class="nota"><b class="bom">Verde ▲</b>: bom. <b class="medio">Amarelo</b>: razoável. <b class="ruim">Vermelho ▼</b>: a melhorar. Clique no nome de uma coluna para ver o que ela quer dizer.</p>';
 
 export function barrasDeArmas(contagem) {
   const itens = Object.entries(contagem).sort((a, b) => b[1] - a[1]);
@@ -55,41 +54,47 @@ export function barrasDeArmas(contagem) {
     `<div class="barra-arma"><span>${imagem(interno(nome), nome, 'icone')}</span><div><i style="width:${100 * n / maior}%"></i></div><b>${n}</b></div>`).join('')}</div>`;
 }
 
-export function graficoImpacto(rounds) {
+/** Nome, barra, porcentagem e um texto miúdo. */
+export const medidor = (nome, v, miudo) => `<div class="medidor"><span>${nome}</span><div class="trilho"><i style="width:${v ?? 0}%"></i></div><b>${n(v, 0, '%')}</b><small>${miudo}</small></div>`;
+
+/** `escolhido`: round com os detalhes abertos em `detalhe` (HTML). */
+export function graficoImpacto(rounds, escolhido, detalhe) {
   const teto = Math.max(1, ...rounds.map(r => Math.abs(r.impacto)));
   const colunas = rounds.map(({ impacto: v, venceu }, i) => {
-    const barra = `<i style="height:${Math.round(110 * Math.abs(v) / teto)}px"></i>`;
-    return `<div title="Round ${i + 1}: ${v >= 0 ? '+' : ''}${n(v, 2)}"><div class="cima bom">${v > 0 ? barra : ''}</div>`
-      + `<div class="baixo ruim">${v < 0 ? barra : ''}</div><b class="${venceu ? 'bom' : 'ruim'}">${i + 1}</b></div>`;
+    const barra = `<i style="height:${Math.round(100 * Math.abs(v) / teto)}%"></i>`, texto = `Round ${i + 1}, ${venceu ? 'vencido' : 'perdido'}: impacto ${v >= 0 ? '+' : ''}${n(v, 2)}`;
+    return `<button data-ver-round="${i}" aria-pressed="${i === escolhido}" title="${texto}" aria-label="${texto}"><span class="cima bom">${v > 0 ? barra : ''}</span>`
+      + `<b class="${venceu ? 'bom' : 'ruim'}">${i + 1}</b><span class="baixo ruim">${v < 0 ? barra : ''}</span></button>`;
   }).join('');
-  return `<div class="cx"><h3>Impacto por round</h3><div class="impacto">${colunas}</div>
-    <div class="rot" style="margin-top:10px">Número verde: round vencido · vermelho: perdido</div></div>`;
+  return `<div class="cx"><h2>Seu ${termo('impacto', 'impacto')} em cada round</h2><p class="nota">Para cima, você ajudou; para baixo, custou ao time. Número verde: round vencido. Clique num round para ver o que aconteceu.</p>
+    <div class="rola"><div class="impacto">${colunas}</div></div>${detalhe}</div>`;
 }
 
 export function confronto(a, b, da, db) {
+  const saldo = da.kills - db.kills;
   const barra = (rotulo, x, y) => {
     const total = x + y || 1;
     return `<div class="duelo"><b class="meu" style="text-align:right">${x}</b><div><div class="rot">${rotulo}</div><div class="divisao">
       <div style="width:${100 * x / total}%;background:var(--meu-time)"></div><div style="width:${100 * y / total}%;background:var(--adversario)"></div>
       </div></div><b class="dele">${y}</b></div>`;
   };
-  return `<div class="cx"><div class="entre" style="font-size:18px;font-weight:800"><span class="meu">${esc(a)}</span><span class="dele">${esc(b)}</span></div>
-    ${barra('Kills', da.kills, db.kills)}${barra('Dano', da.dano, db.dano)}${barra('Headshots', da.hs, db.hs)}</div>`;
+  return `<div class="cx"><div class="contra"><div><b class="meu">${esc(a)}</b><strong>${da.kills}</strong></div><span>x</span><div><b class="dele">${esc(b)}</b><strong>${db.kills}</strong></div></div>
+    <p class="resultado-duelo">${saldo > 0 ? `Você levou a melhor: ${qtd(saldo, 'kill')} a mais.` : saldo < 0 ? `${esc(b)} levou a melhor: ${qtd(-saldo, 'kill')} a mais.` : 'Duelo empatado.'}</p>
+    ${barra('Dano', da.dano, db.dano)}${barra('Kills na cabeça', da.hs, db.hs)}</div>`;
 }
 
-export function linhaDoTempo(nome, rotulos, valores) {
-  const L = 600, A = 220, esq = 44, dir = 14, topo = 12, base = 26;
+/** Linha com um ponto por partida ou sessão. Os textos são HTML por cima do desenho, para não encolherem com ele. */
+export function linhaDoTempo(nome, rotulos, valores, nota = '') {
   let min = Math.min(...valores), max = Math.max(...valores);
   const folga = (max - min) * .15 || Math.abs(max) * .1 || 1;
   min = Math.max(0, min - folga); max += folga;
-  const x = i => esq + (L - esq - dir) * (valores.length > 1 ? i / (valores.length - 1) : .5);
-  const y = v => topo + (A - topo - base) * (1 - (v - min) / (max - min));
-  const casas = max - min < 1.5 ? 2 : max - min < 5 ? 1 : 0;
-  const grade = [0, .5, 1].map(f => min + (max - min) * f).map(v =>
-    `<line x1="${esq}" x2="${L - dir}" y1="${y(v)}" y2="${y(v)}"/><text x="${esq - 6}" y="${y(v) + 4}" text-anchor="end">${n(v, casas)}</text>`).join('');
+  const x = i => valores.length > 1 ? 100 * i / (valores.length - 1) : 50, y = v => 100 * (v - min) / (max - min);
+  const casas = max - min < 1.5 ? 2 : max - min < 5 ? 1 : 0, ultimo = valores.length - 1;
+  const grade = [0, .5, 1].map(f => min + (max - min) * f).map(v => `<div class="grade-y" style="bottom:${y(v)}%"><span>${n(v, casas)}</span></div>`).join('');
   const salto = Math.ceil(valores.length / 5);
-  const nomes = rotulos.map((r, i) => i % salto ? '' : `<text x="${x(i)}" y="${A - 6}" text-anchor="${i ? i === valores.length - 1 ? 'end' : 'middle' : 'start'}">${esc(r)}</text>`).join('');
-  return `<div class="cx grafico"><h3>${nome}</h3><svg class="linha-tempo" viewBox="0 0 ${L} ${A}" role="img" aria-label="${nome}">${grade}${nomes}
-    <polyline points="${valores.map((v, i) => `${x(i)},${y(v)}`).join(' ')}"/>${
-    valores.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4.5"><title>${esc(rotulos[i])}: ${solto(v)}</title></circle>`).join('')}</svg></div>`;
+  const lado = i => i < 2 ? 'comeco' : i > ultimo - 2 ? 'fim' : '';
+  const pontos = valores.map((v, i) => `<button type="button" class="ponto ${lado(i)}" style="left:${x(i)}%;bottom:${y(v)}%" aria-label="${esc(rotulos[i])}: ${solto(v)}">${
+    i === ultimo ? `<em>${solto(v)}</em>` : ''}<span>${esc(rotulos[i])}: <b>${solto(v)}</b></span></button>${
+    (ultimo - i) % salto ? '' : `<span class="nome-x ${i === 0 ? 'comeco' : i === ultimo ? 'fim' : ''}" style="left:${x(i)}%">${esc(rotulos[i])}</span>`}`).join('');
+  return `<div class="cx grafico"><h3>${rotulo(nome)}</h3>${nota}<div class="desenho">${grade}<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${
+    valores.map((v, i) => `${x(i)},${100 - y(v)}`).join(' ')}"/></svg>${pontos}</div></div>`;
 }

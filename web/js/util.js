@@ -3,10 +3,13 @@ export const el = id => document.getElementById(id);
 export const esc = s => String(s).replace(/[&<>"']/g, x => `&#${x.charCodeAt(0)};`);
 export const cor = nome => getComputedStyle(document.documentElement).getPropertyValue(`--${nome}`).trim();
 export const nomeMapa = m => { const n = m.replace('de_', ''); return n.charAt(0).toUpperCase() + n.slice(1); };
+// criar um formatador custa caro, e a tela inicial é conferida a cada poucos segundos: cada um é feito uma vez só
+const formatos = {};
+const formato = (min, max) => formatos[`${min}-${max}`] ??= new Intl.NumberFormat('pt-BR', { minimumFractionDigits: min, maximumFractionDigits: max });
 /** Número em português: vírgula nos decimais, ponto nos milhares, traço quando falta. */
-export const n = (v, casas = 0, fim = '') => v === null || v === undefined ? '–' : v.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas }) + fim;
+export const n = (v, casas = 0, fim = '') => v === null || v === undefined ? '–' : formato(casas, casas).format(v) + fim;
 // valor de tabela sem formato próprio: inteiro fica inteiro
-export const solto = v => typeof v === 'number' ? v.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : v;
+export const solto = v => typeof v === 'number' ? formato(0, 2).format(v) : v;
 export const qtd = (v, nome) => `${n(v)} ${nome}${v === 1 ? '' : 's'}`;
 export const relogio = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const media = v => v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;

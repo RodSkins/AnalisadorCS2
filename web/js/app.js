@@ -1,5 +1,5 @@
 // Liga tudo: barra lateral, escolha da partida e do jogador, abas.
-import { dataHora, el, esc, fundoDoMapa, ler, LUGARES, mandar, nomeMapa, tamanho } from './util.js';
+import { dataHora, el, esc, fundoDoMapa, ler, LUGARES, mandar, nomeMapa, qtd, tamanho } from './util.js';
 import * as telas from './telas.js';
 import { agora, perfil, tendencia } from './perfil.js';
 import { treino } from './treino.js';
@@ -7,15 +7,16 @@ import { escolherAba, montarRaiox } from './raiox.js';
 import { mapas } from './mapas.js';
 import { montarMapa, recorte } from './radar.js';
 import { montarReplay } from './replay.js';
+import { esquecerNumeros, guardarMedidas, guardarPerfil, ligarTermos, listaDeTermos } from './termos.js';
 
 const ABAS = [
   ['Sua partida', abaSuaPartida], ['Visão geral', telas.visaoGeral], ['Detalhes', telas.detalhes], ['Utilitárias', telas.utilitarias],
   ['Duelos', telas.duelos], ['Round a round', telas.roundARound], ['Mapa', abaMapa], ['Replay 2D', abaReplay],
 ];
-const REPLAY = ABAS.findIndex(a => a[1] === abaReplay);
+const REPLAY = ABAS.findIndex(a => a[1] === abaReplay), ROUNDS = ABAS.findIndex(a => a[1] === telas.roundARound);
 
 let estado = null;      // resposta de /api/estado
-let ctx = null;         // partida aberta: { id, arquivo, data, p, eu, historico, rival, round }
+let ctx = null;         // partida aberta: { id, arquivo, data, p, eu, historico, rival, round, roundVisto }
 let escolhida = null;   // id da partida selecionada, mesmo que ainda esteja sendo lida
 let aba = 0;
 let tela = 'inicio';    // o que ocupa a tela: ver irTela
@@ -28,13 +29,14 @@ let focarTocar = false; // depois de passar de round, devolve o foco ao botão d
 
 const RESULTADO = { venceu: 'Vitória', perdeu: 'Derrota', empatou: 'Empate' };
 function resumo(m) {
-  const r = m.resumo, x = { classe: '', titulo: m.nome, placar: '', data: dataHora(m.data), fundo: '',
+  const r = m.resumo, x = { classe: '', titulo: m.nome, placar: '', numeros: '', data: dataHora(m.data), fundo: '',
     extra: { lendo: 'lendo a demo...', fila: estado.esperando_jogo ? 'espera o CS2 fechar' : 'na fila', erro: 'não consegui ler' }[m.situacao] || '' };
   if (!r || r.erro) return x;
   const [time, k, a, d] = r.jogadores[estado.jogador_padrao] || [], pontos = time ? [...r.pontos].reverse() : r.pontos;
   Object.assign(x, { titulo: nomeMapa(r.mapa), placar: pontos.join(':'), fundo: fundoDoMapa(r.mapa) });
   if (time !== undefined) {
     x.classe = pontos[0] > pontos[1] ? 'venceu' : pontos[0] < pontos[1] ? 'perdeu' : 'empatou';
+    x.numeros = `${qtd(k, 'kill')} · ${a} assist. · ${qtd(d, 'morte')}`;
     x.extra ||= `${k}/${a}/${d}`;
   }
   return x;
@@ -52,6 +54,7 @@ async function mostrarPerfil() {
   try { p = await ler('perfil'); } catch (erro) { if (minha === vezPerfil) perfilDe = ''; console.error(erro); return; }
   if (minha !== vezPerfil) return;
   const s = sugeridas.de === de ? sugeridas.dados : null;
+  guardarPerfil(p.partidas);
   escrever('perfil', perfil(p));
   escrever('agora', agora(p, s));
   if (s || !p.jogador || !p.partidas) { if (s) mostrarTendencia(s); return; }
@@ -91,8 +94,11 @@ function lateral() {
     partidas[i].id === escolhida}" title="${esc(partidas[i].nome)}"><span class="entre"><b>${esc(x.titulo)}</b><strong>${x.placar}</strong></span><small>${
     x.data}${x.extra && ` · ${x.extra}`}</small></button>`).join('') || vazia);
   escrever('grade', itens.map((x, i) => `<button data-i="${i}" class="${x.classe}" style="${x.fundo}" title="${esc(partidas[i].nome)}">
-    <span class="selo">${RESULTADO[x.classe] || ''}</span><span class="entre"><b>${esc(x.titulo)}</b><strong>${x.placar}</strong></span>
-    <small class="entre"><span>${x.data}</span><span>${x.extra}</span></small></button>`).join('') || vazia);
+    <span class="entre"><span class="selo">${RESULTADO[x.classe] || ''}</span><small>${x.data}</small></span>
+    <span class="entre"><b>${esc(x.titulo)}</b><strong>${x.placar.replace(':', ' x ')}</strong></span>
+    <small>${partidas[i].situacao === 'pronta' && x.numeros || x.extra}</small></button>`).join('') || vazia);
+  const lidas = partidas.filter(m => m.situacao === 'pronta');
+  escrever('inicio-resumo', lidas.length ? `${qtd(lidas.length, 'partida')} ${lidas.length === 1 ? 'lida' : 'lidas'}, a mais recente de ${dataHora(Math.max(...lidas.map(m => m.data)))}.` : 'Suas partidas de CS2, lidas e explicadas.');
   demosNoDisco();
   contaEVersao();
   el('escolha-jogador').hidden = !ctx;
@@ -158,7 +164,7 @@ function recolher(sim) {
   for (const b of document.querySelectorAll('.menu button')) b.title = sim ? b.textContent : '';
 }
 
-/** Muda de tela: 'inicio', 'partida', 'evolucao', 'treino', 'mapas', 'raiox' ou 'config'. Quem chama desenha a partida, se for o caso. */
+/** Muda de tela: 'inicio', 'partida', 'evolucao', 'treino', 'mapas', 'raiox', 'glossario', 'conta' ou 'config'. Quem chama desenha a partida, se for o caso. */
 function irTela(nova) {
   tela = document.body.dataset.tela = nova;
   limparTela();
@@ -166,6 +172,7 @@ function irTela(nova) {
   el('inicio').hidden = nova !== 'inicio';
   el('config').hidden = nova !== 'config';
   el('conta').hidden = nova !== 'conta';
+  el('glossario').hidden = nova !== 'glossario';
   el('principal').scrollTop = 0;
   if (nova === 'inicio') perfilDe = '';
   lateral();
@@ -173,6 +180,7 @@ function irTela(nova) {
   if (nova === 'treino') mostrarTreino();
   if (nova === 'mapas') mostrarMapas();
   if (nova === 'raiox') mostrarRaiox();
+  if (nova === 'glossario') mostrarGlossario();
 }
 
 let relogioEstado = 0;
@@ -231,6 +239,7 @@ async function abrir(id, { round = 0, comecar = 0 } = {}) {
 async function escolherJogador(sid) {
   const minha = ++vez, atual = ctx;
   atual.eu = atual.p.jogadores.find(x => x.sid === sid);
+  atual.roundVisto = null;
   const historico = await mandar('historico', { id: atual.id, jogador: sid });
   if (minha !== vez) return;
   atual.historico = historico;
@@ -271,6 +280,18 @@ async function mostrarMapas() {
     html = mapas(opcoes, await ler('preparo', { mapa: mapaEscolhido, colegas: [...comigo].join() }), comigo);
   } catch (erro) { mapasDe = ''; html = `<div class="espera">${esc(erro.message)}</div>`; }
   if (minha === vezTela && pedido === vezMapas) el('painel').innerHTML = html;
+}
+
+const listarTermos = () => escrever('glossario-lista', listaDeTermos(el('glossario-busca').value));
+/** A lista aparece na hora; os números do jogador entram nela quando chegam. */
+async function mostrarGlossario() {
+  const minha = vezTela;
+  listarTermos();
+  const completar = async (rota, guardar) => {
+    try { guardar(await ler(rota)); } catch (erro) { console.error(erro); }
+    if (minha === vezTela) listarTermos();
+  };
+  await Promise.all([completar('perfil', r => guardarPerfil(r.partidas)), completar('raiox', r => guardarMedidas(r.medidas))]);
 }
 
 let raioxDe = '';
@@ -379,10 +400,30 @@ el('agora').onclick = ev => {
   const b = ev.target.closest('[data-ver]');
   if (b) verSugestao(b);
 };
+/** Mostra um round na aba Round a round, com o foco no botão dele. */
+function verRound(round) {
+  const jaNaAba = aba === ROUNDS;
+  ctx.roundVisto = round; aba = ROUNDS;
+  mostrar();
+  focar(`[data-ver-round="${round}"]`, jaNaAba);
+}
+// a aba foi redesenhada: devolve o foco ao botão clicado
+const focar = (seletor, parado = true) => el('painel').querySelector(seletor)?.focus({ preventScroll: parado });
+el('topo').onclick = ev => {
+  const b = ev.target.closest('[data-ver-round]');
+  if (b) verRound(+b.dataset.verRound);
+};
+el('glossario-busca').oninput = listarTermos;
 el('painel').onclick = ev => {
   const b = ev.target.closest('button');
   if (!b) return;
   if (b.dataset.ver) verSugestao(b);
+  else if (b.dataset.verRound) verRound(+b.dataset.verRound);
+  else if (b.dataset.rival) { ctx.rival = b.dataset.rival; mostrar(); focar(`[data-rival="${ctx.rival}"]`); }
+  else if (b.dataset.medida) {
+    for (const x of el('painel').querySelectorAll('[data-medida]')) x.setAttribute('aria-pressed', x === b);
+    for (const g of el('painel').querySelectorAll('[data-grafico]')) g.hidden = g.dataset.grafico !== b.dataset.medida;
+  }
   else if (b.dataset.mapa) { mapaEscolhido = b.dataset.mapa; mostrarMapas(); }
   else if (b.dataset.colega) { if (!comigo.delete(b.dataset.colega)) comigo.add(b.dataset.colega); mostrarMapas(); }
   else if (b.dataset.round) { ctx.round = +b.dataset.round; mostrar(); }
@@ -393,7 +434,6 @@ el('painel').onclick = ev => {
   }
 };
 el('painel').addEventListener('change', ev => {
-  if (ev.target.matches('[data-rival]')) { ctx.rival = ev.target.value; mostrar(); }
   if (ev.target.matches('[data-outro-colega]') && ev.target.value) { comigo.add(ev.target.value); mostrarMapas(); }
 });
 el('partidas').onclick = el('grade').onclick = ev => {
@@ -414,7 +454,7 @@ acao('buscar', 'click', () => mandar('steam'), 'steam-aviso');
 acao('ao-abrir', 'change', () => mandar('steam_ao_abrir', { valor: el('ao-abrir').checked }));
 acao('ler-todas', 'click', () => mandar('ler_todas'), 'steam-aviso');
 acao('pasta', 'change', () => mandar('pasta', { pasta: el('pasta').value }));
-acao('padrao', 'click', () => mandar('jogador', { id: ctx.eu.sid }), 'padrao-aviso');
+acao('padrao', 'click', async () => { await mandar('jogador', { id: ctx.eu.sid }); esquecerNumeros(); }, 'padrao-aviso');
 acao('apagar-dias', 'change', () => mandar('apagar_dias', { dias: +el('apagar-dias').value }), 'demos-aviso');
 el('demos').onclick = async ev => {
   const b = ev.target.closest('[data-apagar]');
@@ -456,6 +496,7 @@ acao('procurar', 'click', async () => {
   await abrir(id);
 });
 
+ligarTermos();
 recolher(false);
 Object.assign(LUGARES, await ler('lugares').catch(() => ({})));
 atualizar();
