@@ -18,6 +18,7 @@
     <span class="grupo">Melhorar</span>
     <button data-ir="raiox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg><span>Raio-X</span></button>
     <button data-ir="evolucao"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 15l4-5 3 3 5-6"/></svg><span>Evolução</span></button>
+    <button data-ir="armas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v4h-8l-1 3H9l-2 5H4l2-8H3z"/></svg><span>Armas</span></button>
     <button data-ir="treino"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span>Treino</span></button>
     <span class="grupo">Entender</span>
     <button data-ir="glossario"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.6-5-2-8-2v14c3 0 6 .4 8 2 2-1.6 5-2 8-2V4c-3 0-6 .4-8 2zM12 6v14"/></svg><span>Glossário</span></button>
@@ -78,7 +79,28 @@
     <p class="nota">Vão para a nuvem só os números da Evolução e do Treino do seu jogador padrão. Demos, replays, análises completas e opções ficam neste computador. Sair da conta não apaga nada daqui.</p>
   </section>
   <section id="config" hidden>
-    <header class="cab"><div><h1>Configurações</h1></div></header>
+    <header class="cab"><div><h1>Configurações</h1><p>Cada mudança fica guardada na hora, só neste computador.</p></div></header>
+    <div id="config-secoes" class="escolha" role="group" aria-label="Seção">
+      <button data-secao="geral">Geral</button><button data-secao="nomes">Nomes no mapa</button><button data-secao="demos">Demos e Steam</button><button data-secao="versao">Atualização</button></div>
+    <p id="config-aviso" class="nota erro" role="status"></p>
+    <div data-de-secao="geral">
+      <div class="cx"><h3>Ao abrir o aplicativo</h3>
+        <label class="campo curto">Começar pela tela <select data-pref="tela"><option value="inicio">Início</option><option value="biblioteca">Partidas e demos</option><option value="raiox">Raio-X</option><option value="evolucao">Evolução</option><option value="mapas">Mapas</option><option value="armas">Armas</option><option value="treino">Treino</option></select></label>
+        <label class="opcao"><input type="checkbox" data-pref="maximizada"> Abrir com a janela maximizada</label>
+        <p class="nota">Estas duas valem a partir da próxima vez que você abrir o aplicativo.</p></div>
+      <div class="cx"><h3>Cor de destaque</h3>
+        <div class="modos cores" role="group" aria-label="Cor de destaque"><label class="cor-laranja"><input type="radio" name="destaque" value="laranja" data-pref="destaque"> Laranja</label><label class="cor-roxo"><input type="radio" name="destaque" value="roxo" data-pref="destaque"> Roxo</label><label class="cor-rosa"><input type="radio" name="destaque" value="rosa" data-pref="destaque"> Rosa</label><label class="cor-ciano"><input type="radio" name="destaque" value="ciano" data-pref="destaque"> Ciano</label></div>
+        <p class="nota">Muda os botões, o menu e a cor do seu time.</p></div>
+      <div class="cx"><h3>Dicas e sugestões</h3>
+        <label class="campo curto">Partidas que entram na conta <select data-pref="conjunto"><option value="10">Últimas 10</option><option value="20">Últimas 20 (padrão)</option><option value="30">Últimas 30</option></select></label>
+        <p class="nota">Vale para o alto do Início e para a Evolução. Com menos partidas, as dicas acompanham mais rápido o que você mudou; com mais, ficam mais seguras.</p></div>
+      <div class="cx"><h3>Replay 2D</h3>
+        <label class="campo curto">Velocidade ao abrir <select data-pref="velocidade"><option value="0.5">0,5x</option><option value="1">1x (normal)</option><option value="2">2x</option><option value="4">4x</option></select></label></div>
+    </div>
+    <div data-de-secao="nomes" hidden><div class="cx"><h3>Nomes dos lugares no mapa</h3>
+      <p>O aplicativo usa os nomes mais comuns no Brasil. Se você chama algum lugar de outro jeito, mude aqui ou desenhe uma região sua: ela passa a valer nas dicas, nos mapas e nas partidas.</p>
+      <div id="nomes-mapa"></div></div></div>
+    <div data-de-secao="demos" hidden>
     <div class="cx"><h3>Pasta das demos</h3>
       <label class="campo">Caminho da pasta <input id="pasta" type="text" spellcheck="false"></label>
       <p id="pasta-aviso" class="nota erro" role="status"></p>
@@ -86,11 +108,14 @@
       <p class="nota">Ao procurar, a demo escolhida é aberta e a pasta dela passa a ser a pasta das demos.</p></div>
     <div class="cx"><h3>Steam</h3>
       <label class="opcao"><input type="checkbox" id="ao-abrir"> Buscar partidas novas sempre que o aplicativo abrir</label></div>
+    </div>
+    <div data-de-secao="versao" hidden>
     <div class="cx"><h3>Atualização</h3>
       <p id="versao"></p>
       <div id="versao-aviso" class="aviso-steam" role="status"></div>
       <button id="versao-procurar">Procurar atualização</button> <button id="versao-atualizar" class="principal" hidden></button>
       <p class="nota">Baixa a versão mais nova do GitHub, instala e abre o aplicativo de novo. Seus dados continuam.</p></div>
+    </div>
   </section>
   <section id="glossario" hidden>
     <header class="cab"><div><h1>Glossário</h1><p>O que cada sigla e cada número querem dizer. Nas outras telas, clique em qualquer nome sublinhado para ver a mesma explicação.</p></div>

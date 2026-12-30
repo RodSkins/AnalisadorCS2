@@ -110,7 +110,22 @@ def guardar_treino(tabela, jogador, chave, quando, dados):
     """`tabela`: "sessoes" (chave = número da sessão) ou "gravacoes" (chave = nome do arquivo)."""
     with closing(sqlite3.connect(BANCO, timeout=10)) as db, db:
         _treinos(db)
+        if tabela == "gravacoes" and db.execute("select 1 from treino_gravacoes where jogador=? and arquivo=? and dados='{}' and quando>=?",
+                                                (jogador, chave, quando)).fetchone():
+            return  # o jogador apagou esta gravação: reler o arquivo não a traz de volta
         db.execute(f"insert or replace into treino_{tabela} values (?,?,?,?)", (jogador, chave, quando, json.dumps(dados)))
+
+
+APAGADO = "(apagado)"  # no lugar do modo da sessão
+
+
+def apagar_treino(jogador, arquivos=(), sessao=None):
+    """Tira treinos da tela. A gravação perde os números e fica só o nome, para não voltar da nuvem nem de uma releitura.
+    A sessão é só marcada: a cópia dos totais dela ainda é a base da conta da sessão seguinte."""
+    for arquivo in arquivos:
+        guardar_treino("gravacoes", jogador, arquivo, time.time(), {})
+    if sessao is not None:
+        marcar_modo(jogador, sessao, APAGADO)
 
 
 def marcar_modo(jogador, sessao, modo):
@@ -121,11 +136,18 @@ def marcar_modo(jogador, sessao, modo):
         db.execute("insert or replace into treino_modos values (?,?,?,?)", (jogador, sessao, modo, time.time()))
 
 
+def sessoes_apagadas(jogador):
+    """{sessão: quando foi apagada}"""
+    with closing(sqlite3.connect(BANCO, timeout=10)) as db, db:
+        _treinos(db)
+        return dict(db.execute("select sessao, quando from treino_modos where jogador=? and modo=?", (jogador, APAGADO)))
+
+
 def modos(jogador):
     """{sessão: modo}"""
     with closing(sqlite3.connect(BANCO, timeout=10)) as db, db:
         _treinos(db)
-        return dict(db.execute("select sessao, modo from treino_modos where jogador=? and modo<>''", (jogador,)))
+        return dict(db.execute("select sessao, modo from treino_modos where jogador=? and modo not in ('', ?)", (jogador, APAGADO)))
 
 
 def treinos(tabela, jogador):
@@ -139,10 +161,26 @@ def treinos(tabela, jogador):
 
 # ---- cópia na nuvem (motor/conta.py): {(tipo, chave): dados}
 
+LIMITE = 18000  # a nuvem recusa registro com mais de 20 mil caracteres (nuvem/supabase.sql)
+
+
+def caber(dados):
+    """Num treino com muitos modos e armas, a cópia vai sem a separação por arma de onde houve menos tiros."""
+    if len(json.dumps(dados)) <= LIMITE:
+        return dados
+    dados = json.loads(json.dumps(dados))
+    lugares = [y for m in dados.get("modos", []) for y in (m, *m.get("exercicios", []))]
+    for y in [*sorted(lugares, key=lambda y: y["tiros"]), dados]:
+        y["por_arma"] = []
+        if len(json.dumps(dados)) <= LIMITE:
+            break
+    return dados
+
+
 def exportar(jogador):
     tudo = {("partida", h["demo"]): {c: h[c] for c in COLUNAS if c not in ("demo", "jogador")} for h in listar(jogador)}
     for tipo, tabela in (("sessao", "sessoes"), ("gravacao", "gravacoes")):
-        tudo.update({(tipo, str(c)): {"quando": q, "dados": d} for c, q, d in treinos(tabela, jogador)})
+        tudo.update({(tipo, str(c)): {"quando": q, "dados": caber(d)} for c, q, d in treinos(tabela, jogador)})
     with closing(sqlite3.connect(BANCO, timeout=10)) as db:
         for sessao, modo, quando in db.execute("select sessao, modo, quando from treino_modos where jogador=?", (jogador,)):
             tudo["modo", str(sessao)] = {"quando": quando, "modo": modo}

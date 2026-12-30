@@ -1,6 +1,6 @@
 // Tela Mapas: o usuário diz o mapa e com quem vai jogar; as dicas vêm do histórico de cada um.
 import { esc, fundoDoMapa, nomeMapa } from './util.js';
-import { n } from './perfil.js';
+import { n } from './util.js';
 import { cabecalho, capa, numeros } from './blocos.js';
 import { comTermos, medida } from './termos.js';
 
@@ -13,6 +13,20 @@ function lado(nome, classe, d) {
     ? `${medida('rating', d.rating, 'deste lado, neste mapa')}<div class="nums">${numeros([['Rounds vencidos', n(100 * d.vencidos / d.rounds, 0, '%')], ['Kills', d.kills], ['Mortes', d.mortes]])}</div>
       <div class="trilho" title="${d.vencidos} de ${d.rounds} rounds vencidos"><i style="width:${100 * d.vencidos / d.rounds}%"></i></div>${falas(d.dicas) || '<p class="nota">Nada se repete o bastante para virar dica.</p>'}`
     : '<p class="nota">Sem rounds deste lado.</p>'}</div>`;
+}
+
+const MOSTRADOS = 5;  // lugares ruins à vista
+function lugares(j, mapa) {
+  const contas = ([k, m]) => `${plural(k, 'kill')} e ${plural(m, 'morte')}`;
+  const linha = x => `<details class="lugar-mapa"><summary><span>${esc(x.nome)}</span><span class="divisao" aria-hidden="true"><i style="width:${100 * x.kills / (x.kills + x.mortes)}%"></i></span><b>${contas([x.kills, x.mortes])}</b></summary><div class="dentro">
+      ${x.fazer ? `<p><b>Como jogar ali:</b> ${comTermos(x.fazer)}</p>` : ''}<ul>${x.lados.map((l, i) => l[0] + l[1] ? `<li>De ${i ? 'CT' : 'TR'}: ${contas(l)}</li>` : '').join('')}${
+    x.tiro ? `<li>Em ${x.tiro[1]} das ${x.mortes} mortes, o tiro veio ${x.tiro[2] ? 'desse mesmo lugar' : `deste ponto: ${esc(x.tiro[0])}`}</li>` : ''}${
+    x.primeiras ? `<li>Você foi a primeira morte do round ali ${x.primeiras === 1 ? '1 vez' : `${x.primeiras} vezes`}</li>` : ''}</ul>${
+    x.kills + x.mortes < 10 ? '<p class="nota">Poucos duelos nesse lugar: tome como indício.</p>' : ''}</div></details>`;
+  const ruins = j.lugares.filter(x => x.ruim), vistos = ruins.slice(0, MOSTRADOS), bons = j.lugares.filter(x => x.bom).slice(0, 3), resto = j.lugares.filter(x => !vistos.includes(x) && !bons.includes(x));
+  return `<section class="cx" id="lugares-do-mapa"><h2 style="margin:0">Seus duelos em ${esc(nomeMapa(mapa))}</h2><p class="nota">Conta pelo lugar onde você estava. Verde são suas kills e vermelho, suas mortes. Clique num lugar para ver como jogar nele.</p>
+    <h3>Onde você perde</h3>${vistos.map(linha).join('') || '<p class="nota">Nenhum lugar em que você morra bem mais do que mata.</p>'}
+    ${bons.length ? `<h3>Onde você ganha</h3>${bons.map(linha).join('')}` : ''}${resto.length ? `<details class="mais"><summary>Outros lugares (${resto.length})</summary>${resto.map(linha).join('')}</details>` : ''}</section>`;
 }
 
 function jogador(j, mapa) {
@@ -41,7 +55,7 @@ export function mapas(opcoes, dados, escolhidos) {
   const imagem = capa(dados.mapa, { nivel: 2, alto: `<span class="nomes">${dados.jogadores.map(j => `<span>${esc(j.nome)}</span>`).join('')}</span>`,
     titulo: eu && !eu.partidas ? '<p>Você ainda não tem partidas deste mapa neste computador.</p>' : '',
     itens: eu?.partidas ? [['Partidas', eu.partidas], ['Vitórias', n(100 * eu.vitorias / eu.partidas, 0, '%')], ['Rounds de TR', parte(eu.lados[0])], ['Rounds de CT', parte(eu.lados[1])]] : [] });
-  return `${cabecalho('Mapas', 'Escolha o mapa e quem vai jogar com você. As dicas saem do histórico de cada jogador.')}<div class="escolha-mapa" role="group" aria-label="Mapa">${botoes}</div>${imagem}${colegas}
+  return `${cabecalho('Mapas', 'Escolha o mapa e quem vai jogar com você. As dicas saem do histórico de cada jogador.')}<div class="escolha-mapa" role="group" aria-label="Mapa">${botoes}</div>${imagem}${eu?.lugares?.length ? lugares(eu, dados.mapa) : ''}${colegas}
     ${plano}${semNada}${dados.jogadores.length ? `<h2>${dados.jogadores.length > 1 ? 'Cada jogador' : 'Seu histórico'}</h2>${dados.jogadores.map(j => jogador(j, dados.mapa)).join('')}` : ''}
     ${tr.length ? `<h2>O básico do mapa</h2><div class="colunas"><div><h3 style="color:var(--tr)">De TR</h3>${falas(tr.map(x => ['', x]))}</div><div><h3 style="color:var(--ct)">De CT</h3>${falas(ct.map(x => ['', x]))}</div></div>` : ''}`;
 }

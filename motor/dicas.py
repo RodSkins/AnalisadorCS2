@@ -3,48 +3,38 @@ import gzip, json, re
 from collections import Counter
 from functools import lru_cache
 from itertools import combinations
+from motor.lugares import corrigir, lugar
 from motor.mapas import MAPAS
 
 CEDO = 20  # segundos de round
 TROCA = 5  # segundos para vingar um companheiro (o mesmo de analise.py)
 LADOS = {2: "TR", 3: "CT"}
-LUGARES = {
-    "BombsiteA": "bomb A", "BombsiteB": "bomb B", "CTSpawn": "base CT", "TSpawn": "base TR", "Middle": "meio", "Mid": "meio",
-    "TopofMid": "topo do meio", "LowerMid": "baixo do meio", "SecondMid": "segundo meio", "Apartments": "apartamento",
-    "PalaceInterior": "palácio", "PalaceAlley": "beco do palácio", "Connector": "conector", "SnipersNest": "janela",
-    "Stairs": "escada", "Truck": "caminhão", "Shop": "mercado", "Ladder": "escada de mão", "BackAlley": "beco de trás",
-    "TRamp": "rampa TR", "Ramp": "rampa", "Balcony": "varanda", "Library": "biblioteca", "Garage": "garagem", "Lobby": "lobby",
-    "Outside": "lado de fora", "Tunnels": "túneis", "Vents": "dutos", "Bridge": "ponte", "Ruins": "ruínas", "Alley": "beco",
-    "SideEntrance": "entrada lateral", "SideHall": "corredor lateral", "MainHall": "corredor principal", "House": "casa",
-    "TSideUpper": "lado TR de cima", "TSideLower": "lado TR de baixo", "CTSideUpper": "lado CT de cima", "BackofB": "fundo do B",
-    "OutsideLong": "saída do fundo", "Street": "rua", "MidDoors": "portas do meio", "OutsideA": "fora do A",
-}
-# o básico, válido em qualquer nível: [de TR], [de CT]
+# o básico, válido em qualquer nível: [de TR], [de CT]; {Lugar} vira o nome que o jogador usa
 GERAIS = {
-    "de_mirage": (["O meio decide: com ele você ataca o A pelo conector e o B pelo caminho curto. Smokes na janela e no conector ajudam a tomá-lo.",
-                   "Para entrar no A, feche com smoke a base CT, a escada e o jungle antes de sair da rampa e do palácio."],
-                  ["Não entregue o meio: quem segura janela e conector ajuda os dois bombs.",
-                   "No B, atrase com molotov no apartamento e espere ajuda em vez de disputar sozinho."]),
-    "de_inferno": (["Tome a Banana com molotov e flash antes de decidir o bomb; sem ela, o B fica fechado.",
-                    "Para entrar no A, isole com smoke a biblioteca e o pit e saia do meio e do apartamento ao mesmo tempo."],
-                   ["Use granadas cedo na Banana, mas recue vivo: retomar o B é difícil.",
-                    "No apartamento e no meio, jogue em dupla, para a sua morte ser vingada."]),
-    "de_nuke": (["Do lado de fora, atravesse só com uma parede de smokes; correr no aberto entrega o round.",
-                 "No lobby, ameace o A pelo hut e pela squeaky ao mesmo tempo para dividir a defesa."],
+    "de_mirage": (["O meio decide: com ele você ataca o A pela {Connector} e o B pelo {Catwalk}. Smokes no {SnipersNest} e na {Connector} ajudam a tomá-lo.",
+                   "Para entrar no A, feche com smoke o CT, a {Stairs} e o {Jungle} antes de sair da {TRamp} e do {PalaceInterior}."],
+                  ["Não entregue o meio: quem segura {SnipersNest} e {Connector} ajuda os dois bombs.",
+                   "No B, atrase com molotov no {Apartments} e espere ajuda em vez de disputar sozinho."]),
+    "de_inferno": (["Tome a {Banana} com molotov e flash antes de decidir o bomb; sem ela, o B fica fechado.",
+                    "Para entrar no A, isole com smoke a {Library} e a {Pit} e saia do meio e do {Apartments} ao mesmo tempo."],
+                   ["Use granadas cedo na {Banana}, mas recue vivo: retomar o B é difícil.",
+                    "No {Apartments} e no meio, jogue em dupla, para a sua morte ser vingada."]),
+    "de_nuke": (["Pelo {Outside}, atravesse só com uma parede de smokes; correr no aberto entrega o round.",
+                 "No {Lobby}, ameace o A pela {Hut} e pelo {Squeaky} ao mesmo tempo para dividir a defesa."],
                 ["Os bombs ficam um em cima do outro: espere saber onde os TRs estão e troque de bomb rápido.",
-                 "Avise cedo quando os TRs passarem pelo lado de fora; perder o secret deixa o B exposto."]),
+                 "Avise cedo quando os TRs passarem pelo {Outside}; perder o {Secret} deixa o B exposto."]),
     "de_ancient": (["O controle do meio permite dividir qualquer um dos bombs. Tome-o com smoke e flash, nunca sem granadas.",
-                    "No B, entre pela rampa e pela lateral juntos; por um lado só, a defesa inteira mira no mesmo lugar."],
+                    "No B, entre pela {Ramp} e pelo {SideEntrance} juntos; por um lado só, a defesa inteira mira no mesmo lugar."],
                    ["Dispute o meio com granadas e recue; perder um jogador ali cedo abre o mapa.",
                     "Na rampa do B, uma molotov no começo atrasa a entrada até a ajuda chegar."]),
-    "de_anubis": (["Meio e canal dão acesso aos dois bombs: controle um deles antes de executar.",
+    "de_anubis": (["Meio e {Canal} dão acesso aos dois bombs: controle um deles antes de executar.",
                    "Entre no bomb por dois lados ao mesmo tempo; os ângulos longos punem quem vai sozinho."],
                   ["Segure o meio com ajuda: por ali os TRs dividem os dois bombs.",
                    "Guarde smoke e molotov para atrasar a entrada quando ouvir a execução."]),
-    "de_dust2": (["No fundo (long), saia da porta com flash e em dupla.",
-                  "Feche a porta do meio com smoke antes de atravessar para o caminho do A."],
-                 ["No fundo, jogue com um companheiro ou flash; sozinho, recue e defenda de dentro do bomb.",
-                  "No B, atrase o túnel com molotov e smoke e peça ajuda cedo."]),
+    "de_dust2": (["No {LongA}, saia da porta com flash e em dupla.",
+                  "Feche a porta do meio com smoke antes de atravessar para a {Catwalk}."],
+                 ["No {LongA}, jogue com um companheiro ou flash; sozinho, recue e defenda de dentro do bomb.",
+                  "No B, atrase o escuro com molotov e smoke e peça ajuda cedo."]),
     "de_overpass": (["Tome os banheiros e o conector antes de decidir: eles ligam o A ao B.",
                      "No B, entre pelo monster e pelo caminho curto juntos, com smoke na ponte e no fundo."],
                     ["Avance nos banheiros só com flash e com um caminho para recuar; perder alguém ali abre o A.",
@@ -57,21 +47,17 @@ GERAIS = {
                     "Ameace a escada do B quando a defesa gastar tudo na rampa."],
                    ["Guarde granadas para a rampa do A durante o round todo, não só no começo.",
                     "No B, jogue para atrasar a subida da escada: a ajuda chega rápido."]),
-    "de_cache": (["O meio abre os dutos para o B e a highway para o A: tome-o com smoke e flash.",
-                  "No A, saia do principal e da squeaky ao mesmo tempo."],
+    "de_cache": (["O meio abre o {Vents} para o B e a {Highway} para o A: tome-o com smoke e flash.",
+                  "No A, saia do {AMain} e da {Squeaky} ao mesmo tempo."],
                  ["Segure o meio com ajuda: perdê-lo divide a defesa.",
-                  "No B, jogue molotov na entrada principal e recue; não dispute sem cobertura."]),
+                  "No B, jogue molotov no {BMain} e recue; não dispute sem cobertura."]),
 }
 _lidas = {}  # (análise, jogador) -> o que interessa da partida
 
 
-def lugar(nome):
-    return LUGARES.get(nome) or re.sub(r"(?<=[a-z])(?=[A-Z])", " ", nome)
-
-
 @lru_cache(maxsize=1)  # vários jogadores da mesma partida em seguida
 def _abrir(pasta):
-    return json.loads(gzip.decompress((pasta / "partida.json.gz").read_bytes()))
+    return corrigir(json.loads(gzip.decompress((pasta / "partida.json.gz").read_bytes())))
 
 
 @lru_cache(maxsize=None)
@@ -102,6 +88,12 @@ def _duelos(p, sid, lados):
                       "troca": troca, "arma": m["arma"], "hs": m["hs"], "rival": m[ele],
                       "lugar": m["l" + eu] or "", "lugar_rival": m["l" + ele] or "", "pos": m["p" + eu], "pos_rival": m["p" + ele]})
     return saida
+
+
+def esquecer():
+    """O jogador mudou a área de um lugar: as contas por lugar têm de ser refeitas."""
+    _abrir.cache_clear()
+    _lidas.clear()
 
 
 def _da_partida(pasta, sid):
@@ -172,7 +164,7 @@ def _s(n, palavra):
     return f"{n} {palavra}{'' if n == 1 else 's'}"
 
 
-def _do_lado(partidas, lado, com_lugar=True):
+def _do_lado(partidas, lado, mapa, com_lugar=True):
     """(números, dicas) do jogador em um lado do mapa."""
     rounds = [v for x in partidas for l, v in x["lados"] if l == lado]
     duelos = [d for x in partidas for d in x["duelos"] if d["lado"] == lado]
@@ -184,16 +176,16 @@ def _do_lado(partidas, lado, com_lugar=True):
     for onde, n in caiu.most_common(1):
         if n >= 3 and n >= .15 * len(mortes):
             k = matou[onde]
-            dicas.append(["ruim" if k < n else "bom", f"Onde mais morre: {lugar(onde)}, com {n} das {len(mortes)} mortes e {_s(k, 'kill')} nesse lugar."
+            dicas.append(["ruim" if k < n else "bom", f"Onde mais morre: {lugar(onde, mapa)}, com {n} das {len(mortes)} mortes e {_s(k, 'kill')} nesse lugar."
                           + (" Mude o ângulo ou espere ajuda." if k < n else " Mesmo assim, o lugar compensa.")])
     bons = [(k - caiu[o], k, o) for o, k in matou.items() if k >= 3 and k > caiu[o]]
     if bons:
         _, k, onde = max(bons)
-        dicas.append(["bom", f"Onde mais rende: {lugar(onde)}, {k} kills e {_s(caiu[onde], 'morte')}."])
+        dicas.append(["bom", f"Onde mais rende: {lugar(onde, mapa)}, {k} kills e {_s(caiu[onde], 'morte')}."])
     abertas = [d for d in mortes if d["abertura"]]
     if len(abertas) >= 3 and len(abertas) >= .2 * len(rounds):
         onde, n = max(Counter(d["lugar"] for d in abertas if d["lugar"] and com_lugar).items(), key=lambda x: x[1], default=("", 0))
-        dicas.append(["ruim", f"Foi a primeira morte do round em {len(abertas)} de {len(rounds)} rounds" + (f", {n} deles neste ponto: {lugar(onde)}." if n >= 2 else ".")
+        dicas.append(["ruim", f"Foi a primeira morte do round em {len(abertas)} de {len(rounds)} rounds" + (f", {n} deles neste ponto: {lugar(onde, mapa)}." if n >= 2 else ".")
                       + (" Entre com flash ou deixe um companheiro ir na frente." if lado == 2 else " Não dispute o primeiro contato sozinho.")])
     cedo = sum(d["seg"] < CEDO for d in mortes)
     if cedo >= 3 and cedo >= .25 * len(mortes):
@@ -202,10 +194,47 @@ def _do_lado(partidas, lado, com_lugar=True):
             "rating": sum(r * n for r, n in notas) / peso if peso else None, "dicas": dicas}
 
 
+def piores(kills, mortes):
+    """Os lugares em que se morre mais do que se mata, do pior para o menos ruim; com menos de 4 mortes não dá para dizer."""
+    return sorted((o for o in mortes if mortes[o] >= 4 and mortes[o] > kills[o]), key=lambda o: (kills[o] - mortes[o]) / (mortes[o] + kills[o]) ** .5)
+
+
+def lado_das_mortes(mortes):
+    """2 (TR) ou 3 (CT) quando a maioria clara das mortes foi de um lado; 0 quando foi dos dois."""
+    lado, n = Counter(d["lado"] for d in mortes).most_common(1)[0]
+    return lado if n >= .6 * len(mortes) else 0
+
+
+def como_jogar(lado):
+    return {2: "Entre depois de uma flash ou smoke, ou chegue por outro lado.",
+            3: "Segure de outro ângulo, com um companheiro que possa vingar."}.get(lado, "Só dispute ali depois de uma flash e com um companheiro perto, que possa vingar.")
+
+
+def _lugares(partidas, mapa):
+    """Kills e mortes em cada lugar do mapa, do pior para o melhor, e de onde vieram os tiros."""
+    por = {}
+    for x in partidas:
+        for d in x["duelos"]:
+            if d["lugar"]:
+                por.setdefault(d["lugar"], []).append(d)
+    kills, mortes = ({o: sum(d["matou"] == v for d in l) for o, l in por.items()} for v in (True, False))
+    ruins = piores(kills, mortes)
+    resto = sorted((o for o in por if o not in ruins), key=lambda o: (kills[o] - mortes[o], len(por[o])), reverse=True)
+    saida = []
+    for o in [*ruins, *resto]:
+        caiu = [d for d in por[o] if not d["matou"]]
+        de = Counter(d["lugar_rival"] for d in caiu if d["lugar_rival"]).most_common(1)
+        saida.append({"nome": lugar(o, mapa), "kills": kills[o], "mortes": mortes[o], "ruim": o in ruins, "bom": kills[o] >= 3 and kills[o] > mortes[o],
+                      "lados": [[sum(d["matou"] == v for d in por[o] if d["lado"] == l) for v in (True, False)] for l in LADOS],
+                      "tiro": [lugar(de[0][0], mapa), de[0][1], de[0][0] == o] if de and de[0][1] >= 2 else None,
+                      "primeiras": sum(d["abertura"] for d in caiu), "fazer": como_jogar(lado_das_mortes(caiu)) if o in ruins else ""})
+    return saida
+
+
 def _jogador(todas, mapa, sid, nome):
     aqui = [x for x in todas if x["mapa"] == mapa]
     base = aqui or todas  # sem histórico no mapa, vale o geral, sem falar de lugares
-    tr, ct = (_do_lado(base, lado, bool(aqui)) for lado in (2, 3))
+    tr, ct = (_do_lado(base, lado, mapa, bool(aqui)) for lado in (2, 3))
     dicas = []
     if min(tr["rounds"], ct["rounds"]) >= 8 and None not in (tr["rating"], ct["rating"]) and abs(tr["rating"] - ct["rating"]) >= .2:
         fraco, a, b = ("TR", tr, ct) if tr["rating"] < ct["rating"] else ("CT", ct, tr)
@@ -269,9 +298,9 @@ def _plano(jogadores, historicos, mapa):
         if sum(map(len, pontos.values())) >= 2:
             if len(pontos) == 1:
                 (onde, quem), = pontos.items()
-                plano.append(["", f"De {LADOS[lado]}, {' e '.join(quem)} rendem mais no mesmo ponto ({lugar(onde)}). Combinem quem fica lá."])
+                plano.append(["", f"De {LADOS[lado]}, {' e '.join(quem)} rendem mais no mesmo ponto ({lugar(onde, mapa)}). Combinem quem fica lá."])
             else:
-                plano.append(["bom", f"Posições de {LADOS[lado]}: " + "; ".join(f"{' e '.join(q)} em {lugar(o)}" for o, q in pontos.items()) + ". É onde cada um rende mais."])
+                plano.append(["bom", f"Posições de {LADOS[lado]}: " + "; ".join(f"{' e '.join(q)} em {lugar(o, mapa)}" for o, q in pontos.items()) + ". É onde cada um rende mais."])
 
     awp = [(sum(d["matou"] and d["arma"] == "awp" for x in h for d in x["duelos"]), nome, len(h)) for nome, h in zip(nomes, historicos)]
     kills, nome, n = max(awp)
@@ -306,5 +335,7 @@ def preparo(pastas, mapa, sids):
     historicos = [_partidas(pastas, s) for s in sids]
     dados = [(s, h) for s, h in zip(sids, historicos) if h]
     jogadores = [_jogador(h, mapa, s, h[0]["nome"]) for s, h in dados]
-    return {"mapa": mapa, "gerais": GERAIS.get(mapa, ([], [])), "jogadores": jogadores,
+    if dados and dados[0][0] == sids[0]:  # o detalhe por lugar é só do dono do aplicativo
+        jogadores[0]["lugares"] = _lugares([x for x in dados[0][1] if x["mapa"] == mapa], mapa)
+    return {"mapa": mapa, "gerais": [[re.sub(r"\{(\w+)\}", lambda o: lugar(o[1], mapa), x) for x in textos] for textos in GERAIS.get(mapa, ([], []))], "jogadores": jogadores,
             "plano": _plano(jogadores, [h for _, h in dados], mapa) if len(jogadores) > 1 else []}

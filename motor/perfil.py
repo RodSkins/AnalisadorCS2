@@ -166,15 +166,17 @@ def carreira(sid):
         return {"kills": kills, "kd": kills / max(t["total_deaths"], 1), "hs": 100 * t["total_kills_headshot"] / max(kills, 1),
                 "precisao": 100 * t["total_shots_hit"] / max(tiros, 1), "mvps": t.get("total_mvps", 0),
                 "horas": t["total_time_played"] / 3600, "rounds": t.get("total_rounds_played", 0),
-                "arma": arma, "arma_kills": armas.get(arma, 0)}
+                "arma": arma, "arma_kills": armas.get(arma, 0),
+                "armas": {k: [v, t.get(f"total_hits_{k}", 0), t[f"total_shots_{k}"]] for k, v in armas.items()}}
     except (OSError, ValueError, KeyError, TypeError, struct.error):
         return None
 
 
 # ---- treino
 
-# o mapa não informa o modo treinado: quem marca é o jogador, na tela Treino
-MODOS = ("Atirando parado", "Counter-strafe", "Spray", "Flick", "Seguir o alvo", "Prefire", "Misto")
+# o mapa não informa o modo treinado: sem gravação, quem marca é o jogador, na tela Treino. Os nomes são os da gravação (treino.py)
+MODOS = ("Aquecimento", "Counter-strafe", "Recoil", "Peek", "Cravada", "Flick", "Áudio", "Minigames", "Prática", "Misto")
+ANTIGOS = {"Atirando parado": "Aquecimento", "Spray": "Recoil", "Seguir o alvo": "Minigames", "Prefire": "Prática"}
 _anotado = {}  # jogador -> data do arquivo já guardado
 
 
@@ -220,18 +222,33 @@ def _medidas(d):
 
 def treino(sid):
     """{total, sessoes, gravacoes}: as sessões são a diferença entre uma cópia dos totais e a seguinte."""
-    linhas, modos = historico.treinos("sessoes", sid), historico.modos(sid)
+    linhas, modos, apagadas = historico.treinos("sessoes", sid), historico.modos(sid), historico.sessoes_apagadas(sid)
+    gravacoes = [{**d, "arquivo": arq, "quando": quando} for arq, quando, d in historico.treinos("gravacoes", sid) if d]  # sem dados: apagada
     sessoes = []
-    for (n0, _, a), (n1, quando, b) in zip(linhas, linhas[1:]):
+    for (n0, desde, a), (n1, quando, b) in zip(linhas, linhas[1:]):
+        if apagadas.get(n1, 0) >= quando:  # quem apagou e continuou treinando na mesma sessão a vê de novo
+            continue
         d = {k: b[k] - a[k] for k in ("minutos", "tiros", "kills", "acertos")}
         # totais menores que os anteriores: o treino salvo foi zerado. Menos de 20 tiros não mede nada
         if min(d.values()) < 0 or d["tiros"] < 20:
             continue
         d["armas"] = {k: v - a["armas"].get(k, 0) for k, v in b["armas"].items() if v > a["armas"].get(k, 0)}
-        sessoes.append({**_medidas(d), "sessao": n1, "modo": modos.get(n1, ""), "quando": quando, "juntas": max(n1 - n0, 1), "sem_dispersao": b["sem_dispersao"]})
+        sessoes.append({**_medidas(d), "sessao": n1, "modo": ANTIGOS.get(m := modos.get(n1, ""), m), "quando": quando,
+                        # o mesmo treino, quando também foi gravado
+                        "gravacoes": [g["arquivo"] for g in gravacoes if desde < g["quando"] <= quando], "juntas": max(n1 - n0, 1), "sem_dispersao": b["sem_dispersao"]})
     return {"total": {**_medidas(linhas[-1][2]), "ultima": linhas[-1][1], "sessoes": linhas[-1][0]} if linhas else None,
             "sessoes": sessoes, "modos": MODOS,
-            "gravacoes": [{**d, "arquivo": arq, "quando": quando} for arq, quando, d in historico.treinos("gravacoes", sid)]}
+            "gravacoes": gravacoes}
+
+
+def tiros_treinados(sid):
+    """{arma: tiros} somados nas gravações de treino, com o Recoil."""
+    soma = {}
+    for g in treino(sid)["gravacoes"]:
+        for parte in g.get("modos") or [g]:
+            for arma, tiros, *_ in parte["armas"]:
+                soma[arma] = soma.get(arma, 0) + tiros
+    return soma
 
 
 def resumo(pastas, sid):

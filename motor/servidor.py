@@ -5,7 +5,7 @@ Para mexer no design pelo navegador: `py -3.13 -m motor.servidor` e abra http://
 import gzip, json, re, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
-from motor import RAIZ, atualizacao, clutches, conta, detalhes, dicas, historico, mapas, meta, perfil, raiox, sugestoes
+from motor import RAIZ, armas, atualizacao, clutches, conta, detalhes, dicas, historico, lugares, mapas, meta, perfil, raiox, sugestoes
 from motor.tarefas import Tarefas
 
 WEB = RAIZ / "web"
@@ -122,7 +122,15 @@ class Pedido(BaseHTTPRequestHandler):
         if rota == "duelos":
             return self.responder(dicas.duelos_no_mapa(self.tarefas.analises(), args.get("jogador"), args.get("mapa")))
         if rota == "lugares":
-            return self.responder(dicas.LUGARES)
+            return self.responder(lugares.todos())
+        if rota in ("posicoes", "chao"):
+            mapa = args.get("mapa", "")
+            if mapa not in lugares.POSICOES:
+                raise Recusado(404, "Mapa desconhecido.")
+            if rota == "chao":
+                return self.responder(lugares.chao(mapa))
+            return self.responder({"mapas": [*lugares.POR_MAPA, *(m for m in lugares.POSICOES if m not in lugares.POR_MAPA)],
+                                   "radar": mapas.radar(mapa), "lugares": lugares.no_mapa(mapa), "apagados": lugares.apagados(mapa)})
         if rota == "perfil":
             analises, jogador = self.tarefas.analises(), self.tarefas.jogador()
             return self.responder({**perfil.resumo([a[2] for a in analises], jogador), "premier": raiox.atual(analises, jogador),
@@ -133,6 +141,14 @@ class Pedido(BaseHTTPRequestHandler):
             if "id" in args:
                 return self.responder(clutches.de_todos(self.partida(args)[2]))
             return self.responder(clutches.montar(self.tarefas.analises(), args.get("jogador")))
+        if rota == "armas":
+            if "id" in args:
+                return self.responder(armas.de_todos(self.partida(args)[2]))
+            jogador = args.get("jogador") or self.tarefas.jogador()
+            if not jogador or not jogador.isdecimal():
+                return self.responder({"jogador": None})
+            return self.responder({"jogador": jogador, **armas.montar(self.tarefas.analises(), jogador),
+                                   "carreira": (perfil.carreira(jogador) or {}).get("armas", {}), "treino": perfil.tiros_treinados(jogador)})
         if rota == "detalhes":
             return self.responder(detalhes.montar(self.partida(args)[2]))
         if rota == "treino":
@@ -143,14 +159,15 @@ class Pedido(BaseHTTPRequestHandler):
             if dados is None:
                 self.tarefas.enfileirar([self.demo(args)], na_frente=True)
                 return self.responder({"aguarde": True}, codigo=202)
-            return self.responder(dados, gz=True)
+            certa = lugares.corrigir(json.loads(gzip.decompress(dados)))
+            return self.responder(gzip.compress(json.dumps(certa, ensure_ascii=False).encode("utf-8"), 1), gz=True)
         if rota == "historico" and re.fullmatch(r"\d{1,20}", args.get("jogador", "")):
             historico.completar(self.tarefas.analises(), args["jogador"])
             return self.responder(historico.listar(args["jogador"]))
         if rota == "sugestoes" and re.fullmatch(r"\d{1,20}", args.get("jogador", "")):
             analises = self.tarefas.analises()
             historico.completar(analises, args["jogador"])  # a tendência usa o histórico, e o Início não passa pela Evolução
-            s = sugestoes.montar(analises, args["jogador"])
+            s = sugestoes.montar(analises, args["jogador"], self.tarefas.preferencias()["conjunto"])
             if args["jogador"] == self.tarefas.jogador():
                 s["meta"] = meta.acompanhar(analises, args["jogador"], s["medivel"])
             return self.responder(s)
@@ -162,7 +179,7 @@ class Pedido(BaseHTTPRequestHandler):
 
     def mudar(self, rota, args):
         tamanho = int(self.headers.get("Content-Length") or 0)
-        if tamanho > 65536:
+        if tamanho > 262144:  # cabe uma região do tamanho do mapa
             raise Recusado(413, "Pedido grande demais.")
         corpo = json.loads(self.rfile.read(tamanho) or b"{}")
         t = self.tarefas
@@ -187,9 +204,18 @@ class Pedido(BaseHTTPRequestHandler):
             t.definir_jogador(corpo["id"])
         elif rota == "treino_modo" and t.jogador() and type(corpo.get("sessao")) is int and corpo.get("modo") in ("", *perfil.MODOS):
             historico.marcar_modo(t.jogador(), corpo["sessao"], corpo["modo"])
-        elif rota == "apagar":
+        elif rota in ("apagar", "apagar_treino"):
             try:
-                t.apagar(str(corpo.get("id", "")))
+                if rota == "apagar":
+                    t.apagar(str(corpo.get("id", "")))
+                else:
+                    arquivo, sessao = corpo.get("arquivo"), corpo.get("sessao")
+                    dados = perfil.treino(t.jogador()) if t.jogador() else {"gravacoes": [], "sessoes": []}
+                    # só o que está na tela pode ser apagado
+                    if (arquivo is None and sessao is None or arquivo is not None and arquivo not in [g["arquivo"] for g in dados["gravacoes"]]
+                            or sessao is not None and sessao not in [s["sessao"] for s in dados["sessoes"]]):
+                        raise Recusado(404, "Este treino não está mais na lista.")
+                    t.apagar_treino(arquivo, sessao)
             except PermissionError:
                 raise Recusado(409, "O arquivo está em uso. Feche a demo no CS2 e tente de novo.")
             except OSError as erro:
@@ -199,6 +225,25 @@ class Pedido(BaseHTTPRequestHandler):
                 t.mudar_prazo(corpo.get("dias"))
             except ValueError as erro:
                 raise Recusado(400, str(erro))
+        elif rota in ("preferencia", "nome_lugar", "regiao", "regiao_apagar", "regiao_voltar"):
+            try:
+                if rota == "preferencia":
+                    t.preferir(str(corpo.get("chave")), corpo.get("valor"))
+                elif rota == "regiao":
+                    lugares.desenhar(str(corpo.get("mapa")), corpo.get("lugar"), str(corpo.get("nome", "")), corpo.get("celulas") or [])
+                elif rota == "regiao_apagar":
+                    lugares.apagar(str(corpo.get("mapa")), str(corpo.get("lugar")))
+                elif rota == "regiao_voltar":
+                    lugares.voltar_area(str(corpo.get("mapa")), str(corpo.get("lugar")))
+                else:
+                    lugares.renomear(str(corpo.get("mapa")), str(corpo.get("lugar")), str(corpo.get("nome", "")))
+            except (TypeError, ValueError) as erro:
+                raise Recusado(400, str(erro))
+            if rota.startswith("regiao"):
+                dicas.esquecer()
+                raiox._partida.cache_clear()
+        elif rota == "nomes_padrao":
+            lugares.restaurar(str(corpo.get("mapa")))
         elif rota == "ler_todas":
             t.enfileirar(t.demos())
         elif rota == "steam":

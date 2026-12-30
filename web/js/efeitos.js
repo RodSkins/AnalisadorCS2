@@ -184,7 +184,7 @@ export function morto(c, x, y, tinta, R, forca) {
 }
 
 /** Jogador: cone de visão, corpo na cor do time, seta para onde olha e anel de vida. `cego`: quanto falta da flash, de 1 a 0. */
-export function jogador(c, { x, y, a, tinta, vida, sou, outroAndar, atirando, ferido, comC4, arma, nomeArma, nome, seguido, cego, R, E, L }) {
+export function jogador(c, { x, y, a, tinta, vida, sou, outroAndar, embaixo, atirando, ferido, comC4, arma, nomeArma, nome, seguido, cego, R, E, L }) {
   const r = 11 * R, dx = Math.cos(a), dy = Math.sin(a);
   if (cego) { c.globalAlpha = .4 + .6 * cego; carimbo(c, clarao(), x, y, 30 * R); c.globalAlpha = 1; }
   c.save(); c.translate(x, y); c.rotate(a);
@@ -213,6 +213,12 @@ export function jogador(c, { x, y, a, tinta, vida, sou, outroAndar, atirando, fe
   c.fillStyle = outroAndar ? '#0b0a0eaa' : '#ffffff30';  // quem está em outro andar escurece
   c.beginPath(); c.arc(x - dx * R, y - dy * R - (outroAndar ? 0 : 3 * R), outroAndar ? r - 1.5 * R : r * .5, 0, VOLTA); c.fill();
   anel(c, x, y, r + .75 * R, vida > 50 ? '#4ade80' : vida > 20 ? '#facc15' : '#f87171', 3 * R, 0, vida / 100);
+  if (embaixo) {  // selo no canto de cima: não cobre a vida nem o número
+    const bx = x - 12 * R, by = y - 12 * R, s = 4 * R;
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(bx, by, 7.5 * R, 0, VOLTA); c.fill();
+    anel(c, bx, by, 7.5 * R, '#0b0a0e', 1.5 * R);
+    c.fillStyle = '#0b0a0e'; c.beginPath(); c.moveTo(bx - s, by - s * .6); c.lineTo(bx + s, by - s * .6); c.lineTo(bx, by + s); c.closePath(); c.fill();
+  }
   if (ferido) { c.globalAlpha = .55; c.fillStyle = '#ff2d2d'; c.beginPath(); c.arc(x, y, r + 3 * R, 0, VOLTA); c.fill(); c.globalAlpha = 1; }
   if (comC4) {
     const bx = x + 12 * R, by = y + 12 * R;

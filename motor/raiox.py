@@ -5,7 +5,7 @@ feitas antes do Raio-X e cuja demo foi apagada não têm o primeiro arquivo: ent
 """
 import gzip, json, math, os, statistics, time, zlib
 from functools import lru_cache
-from motor import RAIZ
+from motor import RAIZ, lugares
 
 PERTO = 1000             # 25 m: distância em que um companheiro consegue cobrir ou vingar
 PRAZO_TROCA = 5          # segundos em que ainda é uma troca (o mesmo de analise.py)
@@ -34,17 +34,17 @@ MEDIDAS = {
 }
 # o que treinar para cada medida: (minutos, exercício)
 TREINOS = {
-    "parado": [(5, "5e_aimhub com bots parados: ande de lado, toque a tecla contrária e só então dê 1 tiro. Se errar, é provável que ainda estivesse andando."),
+    "parado": [(5, "No 5e_aimhub com bots parados: ande de lado, toque a tecla contrária e só então dê 1 tiro. Se errar, é provável que ainda estivesse andando."),
                (3, "Mata-mata só com AK ou M4: proibido atirar com a tecla de andar apertada.")],
-    "inicio": [(5, "5e_aimhub: rajadas de 3 balas na cabeça, a 15–20 m, soltando o botão entre elas."),
+    "inicio": [(5, "No 5e_aimhub: rajadas de 3 balas na cabeça, a 15–20 m, soltando o botão entre elas."),
                (3, "Mata-mata só com toques de 1 a 3 balas.")],
     "recuo": [(5, "Mapa de recuo ou parede: 10 balas de AK e 10 de M4 num ponto só, 10 vezes cada."),
-              (3, "5e_aimhub: rajadas de 7 a 10 balas em bots a até 15 m. Mais longe que isso, solte e recomece.")],
+              (3, "No 5e_aimhub: rajadas de 7 a 10 balas em bots a até 15 m. Mais longe que isso, solte e recomece.")],
     "mira": [(5, "No mapa que você mais joga, vazio: ande pelas entradas com a mira na altura da cabeça, já no canto que vai abrir."),
              (3, "Mapa de prefire: pare a mira no canto antes de aparecer, sem corrigir depois.")],
-    "reacao": [(4, "5e_aimhub, modo de reação: dê 1 tiro só em cada bot que surgir."),
+    "reacao": [(4, "No 5e_aimhub, modo de reação: dê 1 tiro só em cada bot que surgir."),
                (4, "Mata-mata segurando um ângulo só, de rifle, sem sair do lugar.")],
-    "hs": [(5, "Mata-mata só headshot, de AK ou USP."), (3, "5e_aimhub: 50 bots só na cabeça, sem pressa.")],
+    "hs": [(5, "Mata-mata só headshot, de AK ou USP."), (3, "No 5e_aimhub: 50 bots só na cabeça, sem pressa.")],
     "gratis": [(3, "Antes de jogar: reveja no replay 2D as suas 3 últimas mortes de graça."),
                (5, "Mata-mata: depois de cada kill, volte para trás de algo antes de recarregar.")],
     "troca": [(3, "Reveja no replay 2D as mortes que você não vingou: onde você estava quando o companheiro caiu?"),
@@ -61,6 +61,15 @@ def _ler(arq):
 
 @lru_cache(maxsize=None)
 def _partida(pasta):
+    """Os lugares são ajustados aqui, e não no que fica guardado, porque o jogador pode redesenhá-los."""
+    dados = _guardada(pasta)
+    for j in dados["jogadores"].values():
+        for m in j["mortes"]:
+            m["lugar"] = lugares.onde(dados["mapa"], m["lugar"], m["pos"])
+    return dados
+
+
+def _guardada(pasta):
     """Números de uma partida. O cálculo leva perto de 1 s, então fica guardado ao lado da análise."""
     arq = pasta / f"cruzado-{VERSAO}.json.gz"
     try:
@@ -165,7 +174,7 @@ def _mortes(p, x, rounds, lados, sid):
         # sozinho por escolha: havia companheiro vivo, mas ninguém perto, e a morte ficou sem troca
         if perto is not None and perto > PERTO and not trocada:
             motivos.append("sozinho")
-        saida.append({"round": n, "seg": seg, "motivos": motivos, "trocada": trocada, "lugar": m["lem"],
+        saida.append({"round": n, "seg": seg, "motivos": motivos, "trocada": trocada, "lugar": m["lem"], "pos": m["pem"],
                       "aliado": None if perto is None else round(perto * .0254), "cedo": seg < CEDO})
     return saida
 

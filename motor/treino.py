@@ -1,25 +1,28 @@
 """Lê uma gravação de treino (servidor local com bots) e mede os tiros do jogador.
 
 O demoparser2 não abre as gravações do 5e_aimhub, então o arquivo é lido aqui mesmo: só os eventos do jogo e os comandos
-do jogador (teclas e mira). Não há posição nem velocidade; a velocidade é calculada pelas teclas, com a física do CS2.
+do jogador (teclas e mira) e, em cada tiro, onde ele estava e para onde a arma apontava. A velocidade não vem: é calculada pelas teclas,
+com a física do CS2.
 Roda em processo próprio: `python -m motor.treino <demo> <pasta de saída> <jogador>`.
 """
-import json, math, re, statistics, struct, sys
+import bisect, json, math, re, statistics, struct, sys
 from collections import Counter
 from pathlib import Path
 from motor import avancado
 from motor.demo import gravar
 from motor.mecanica import FRACAO_PRECISA, PAUSA, SEM_BALA, VELOCIDADE, _nome
 
-ARQUIVO = "treino_2.json.gz"  # o número muda quando a leitura passa a medir algo novo, para reler as gravações
+ARQUIVO = "treino_5.json.gz"  # o número muda quando a leitura passa a medir algo novo, para reler as gravações
 VAZIA = "A gravação está vazia: o CS2 criou o arquivo, mas não gravou o treino. Ela pode ser apagada em Configurações."
 CABECALHO, PACOTE, INICIAL, COMPRIMIDO = 1, 7, 8, 64   # tipos de quadro do arquivo
-COMANDOS, LISTA_EVENTOS, EVENTO = 76, 205, 207         # mensagens de rede que interessam
+COMANDOS, LISTA_EVENTOS, EVENTO, BALA = 76, 205, 207, 452         # mensagens de rede que interessam
 AGACHAR, ANDAR = 1 << 2, 1 << 16                       # bits das teclas
 ANTES = 32                                             # ticks antes do tiro em que se procura a corrida
 CORRENDO = .6                                          # fração da velocidade máxima que já conta como corrida
 FAIXAS = [("Até 10 m", 10), ("10 a 20 m", 20), ("20 a 30 m", 30), ("Mais de 30 m", math.inf)]
 BALAS = [("1ª bala", 1), ("2ª e 3ª", 3), ("4ª à 10ª", 10), ("11ª em diante", math.inf)]
+PERTO = 10  # metros: distância em que se costuma segurar a rajada
+RECUO = [("2ª à 5ª", 5), ("6ª à 10ª", 10), ("11ª à 20ª", 20), ("21ª em diante", math.inf)]
 PARTES = {1: "Cabeça", 8: "Pescoço", 2: "Peito", 3: "Barriga", 4: "Braços", 5: "Braços", 6: "Pernas", 7: "Pernas"}
 OPOSTAS = (1 << 3 | 1 << 4, 1 << 9 | 1 << 10)            # frente e trás, esquerda e direita
 MOVIMENTOS = ["Parado", "Counter-strafe", "Teclas opostas juntas", "Só soltou a tecla", "Em movimento"]
@@ -115,7 +118,7 @@ def _mensagens(pacote):
             s += 7
             if c < 128:
                 break
-        if tipo in (COMANDOS, LISTA_EVENTOS, EVENTO):
+        if tipo in (COMANDOS, LISTA_EVENTOS, EVENTO, BALA):
             yield tipo, bits(tam * 8).to_bytes(tam, "little")
         else:
             p += tam * 8
@@ -134,11 +137,11 @@ def miras(comandos):
 
 
 def ler(caminho):
-    """(mapa, [(tick, evento, dados)], {jogador: [(tick, comando)]})"""
+    """(mapa, [(tick, evento, dados)], {jogador: [(tick, comando)]}, [(tick, quem, (x, y, z) dos olhos, (altura, giro) da arma)])"""
     b = Path(caminho).read_bytes()
     if b[:8] != b"PBDEMS2\0":
         raise ValueError("O arquivo não é uma gravação do CS2.")
-    mapa, nomes, eventos, comandos, i = "?", {}, [], {}, 16
+    mapa, nomes, eventos, comandos, balas, i = "?", {}, [], {}, [], 16
     while i < len(b):
         try:
             quadro, i = _varint(b, i)
@@ -166,6 +169,10 @@ def ler(caminho):
                         c = dict(_campos(c))
                         if c.get(6):
                             comandos.setdefault(c.get(3, 0), []).append((tick, dict(_campos(c[6])).get(1) or b""))
+                elif msg == BALA:
+                    c = dict(_campos(corpo))
+                    olhos, arma = dict(_campos(c.get(1) or b"")), dict(_campos(c.get(2) or b""))
+                    balas.append((tick, c.get(3), tuple(olhos.get(k, 0.) for k in (1, 2, 3)), (arma.get(1, 0.), arma.get(2, 0.))))
                 elif msg == LISTA_EVENTOS:
                     for _, d in _campos(corpo):
                         d = _campos(d)
@@ -178,7 +185,7 @@ def ler(caminho):
                         valores = [next((v for c, v in _campos(k) if c != 1), None) for c, k in e if c == 3]
                         eventos.append((tick, nome, {c: v.decode("utf-8", "replace") if isinstance(v, bytes) else v
                                                      for c, v in zip(chaves, valores)}))
-    return mapa, eventos, comandos
+    return mapa, eventos, comandos, balas
 
 
 # ---- movimento
@@ -295,6 +302,105 @@ def passou_faltou(mira, tiros, certos, vel):
             "correcao_ms": round(statistics.median(c for *_, c in todas) * 1000 / 64)}
 
 
+# ---- modos do 5e_aimhub
+
+SEM_BOTS = ("Recoil", "Minigames")   # atira-se em alvos que não são bots: o acerto não é medido
+BOT_ANDA = ("Peek", "Cravada")        # o bot se move: o ponto do headshot não serve para medir o giro da mira
+JANELA, TROCA = 15, 20               # primeiros tiros olhados juntos; mínimo de tiros para valer como outro exercício
+
+
+def sala(x, y, z):
+    """Modo do 5e_aimhub, pela posição dos olhos: cada modo tem uma sala, numa altura diferente (medidas no script do mapa)."""
+    if z > 230:
+        return "Minigames"
+    if z > -150:
+        return "Aquecimento"
+    if z > -450:
+        return "Recoil"
+    if z > -1000:
+        return "Flick" if x > -90 else "Peek"  # quase na mesma altura, em lados opostos
+    if z > -1900:
+        return "Cravada"
+    return "Áudio" if x > 0 and z > -2500 else "Prática"
+
+
+def separar_aquecimento(tiros, andou):
+    """{tick: "Parado" ou "Counter-strafe"}. A sala é a mesma para os dois: o que muda é o jogador correr entre os tiros.
+
+    `andou`: {tick: se corria antes do tiro}, só do primeiro tiro de cada rajada."""
+    medidos = [t for t in tiros if t in andou]
+    if not medidos:
+        return {t: "Parado" for t in tiros}
+    trechos, k = [], 0  # [andando, tiros]
+    for t in tiros:
+        while k + 1 < len(medidos) and medidos[k + 1] <= t:
+            k += 1
+        perto = medidos[max(0, k - JANELA // 2):k + JANELA // 2 + 1]
+        x = 2 * sum(andou[u] for u in perto) > len(perto)
+        if not trechos or trechos[-1][0] != x:
+            trechos.append([x, []])
+        trechos[-1][1].append(t)
+    # uma pausa no meio do exercício não é outro exercício
+    while len(trechos) > 1 and min(len(l) for _, l in trechos) < TROCA:
+        i = min(range(len(trechos)), key=lambda i: len(trechos[i][1]))
+        j = i - 1 if i and (i + 1 == len(trechos) or len(trechos[i - 1][1]) >= len(trechos[i + 1][1])) else i + 1
+        trechos[j][1] = sorted(trechos[j][1] + trechos[i][1])
+        del trechos[i]
+        juntos = []
+        for x, l in trechos:
+            if juntos and juntos[-1][0] == x:
+                juntos[-1][1] += l
+            else:
+                juntos.append([x, l])
+        trechos = juntos
+    return {t: "Counter-strafe" if x else "Parado" for x, l in trechos for t in l}
+
+
+def no_corpo(lado, sobe, metros):
+    """Se a bala pega num adversário em pé, de frente, com a primeira bala no peito. Ângulos em graus; o boneco é o desenhado na tela."""
+    x, y = (abs(math.tan(math.radians(lado))) * metros, math.tan(math.radians(sobe)) * metros)
+    return math.hypot(x, y - .34) <= .12 or x <= .2 and -.4 <= y <= .24 or x <= .17 and -1.1 <= y < -.4
+
+
+def recuo(tiros, apontou):
+    """Quanto as balas de cada rajada se afastam da primeira, em graus: é o recuo que o mouse não compensou."""
+    rajadas = []
+    for t, arma in tiros:
+        if t not in apontou:
+            continue
+        if rajadas and arma == rajadas[-1][1] and t - rajadas[-1][0][-1] <= PAUSA:
+            rajadas[-1][0].append(t)
+        else:
+            rajadas.append([[t], arma])
+    rajadas = [l for l, _ in rajadas if len(l) >= 5]
+    faixas, todas, caminhos = {n: [] for n, _ in RECUO}, [], []
+    for l in rajadas:
+        altura, giro = apontou[l[0]]
+        caminhos.append(caminho := [])
+        for i, t in enumerate(l[1:], 2):
+            sobe = altura - apontou[t][0]
+            lado = ((apontou[t][1] - giro + 180) % 360 - 180) * math.cos(math.radians(altura))
+            x = math.hypot(sobe, lado), sobe, no_corpo(lado, sobe, PERTO)
+            caminho.append((lado, sobe))
+            todas.append(x)
+            faixas[next(n for n, ate in RECUO if i <= ate)].append(x)
+    if not todas:
+        return None
+    meio = lambda l, i: round(statistics.median(x[i] for x in l), 1)
+    return {"rajadas": len(rajadas), "desvio": meio(todas, 0), "balas": round(statistics.mean(map(len, rajadas))),
+            "faixas": [[n, len(l), meio(l, 0), meio(l, 1), _pct(sum(x[2] for x in l), len(l))] for n, l in faixas.items() if l],
+            "corpo": [[m, _pct(sum(no_corpo(*b, m) for c in caminhos for b in c), len(todas))] for m in (PERTO, 20, 30)],
+            # contando a primeira, quantas pegam antes de uma escapar
+            "seguidas": round(statistics.median(next((i for i, b in enumerate(c, 1) if not no_corpo(*b, PERTO)), len(c) + 1) for c in caminhos)),
+            "melhor": max(([1 + sum(no_corpo(*b, PERTO) for b in c), len(c) + 1] for c in caminhos), key=lambda x: x[0] / x[1]),
+            # onde cada bala costuma ir, da segunda em diante, enquanto metade das rajadas chega até ela
+            "caminho": [[round(statistics.median(b[k] for b in balas), 1) for k in (0, 1)] for i in range(max(map(len, caminhos)))
+                        if 2 * len(balas := [c[i] for c in caminhos if i < len(c)]) >= len(caminhos)]}
+
+
+MINIMO = 10  # tiros para um modo aparecer
+
+
 # ---- medidas
 
 def _pct(parte, todo):
@@ -302,7 +408,7 @@ def _pct(parte, todo):
 
 
 def analisar(caminho):
-    mapa, eventos, comandos = ler(caminho)
+    mapa, eventos, comandos, balas = ler(caminho)
     fogo = [(t, n, d) for t, n, d in eventos if n != "item_equip" and not re.search(SEM_BALA, str(d.get("weapon")))]
     # os comandos são de quem joga; numa gravação sem eles, vale quem mais atirou
     quem = Counter(d["userid"] for _, n, d in fogo if n == "weapon_fire" and (not comandos or d["userid"] in comandos))
@@ -318,8 +424,80 @@ def analisar(caminho):
     mortes = [(t, d) for t, n, d in de_mim if n == "player_death"]
     armas = sorted([(t, _nome(d["item"])) for t, n, d in eventos if n == "item_equip" and d["userid"] == eu] + tiros,
                    key=lambda x: x[0])
-    vel = velocidades(comandos.get(eu, []), armas)
+    vel, mira = velocidades(comandos.get(eu, []), armas), miras(comandos.get(eu, []))
 
+    # `quem` da bala é outro número, que muda quando o jogador renasce: são meus os que quase só aparecem nos meus tiros
+    meus = {t for t, _ in tiros}
+    todas, nas_minhas = Counter(q for _, q, *_ in balas), Counter(q for t, q, *_ in balas if t in meus)
+    minhas = {t: (olhos, arma) for t, q, olhos, arma in balas if t in meus and nas_minhas[q] > .9 * todas[q]}
+    return {"mapa": re.sub(r".*/", "", mapa), **separar(tiros, danos, mortes, minhas, vel, mira, *(modos(tiros, minhas, vel) if "aimhub" in mapa else ({}, {})))}
+
+
+def separar(tiros, danos, mortes, minhas, vel, mira, modo_de, exercicio_de):
+    """As medidas do treino inteiro, de cada modo, de cada exercício do aquecimento e, dentro deles, de cada arma."""
+    ticks, arma_de = [t for t, _ in tiros], dict(tiros)
+    # a kill é do último tiro antes dela
+    do_tiro = lambda t: ticks[max(bisect.bisect_right(ticks, t) - 1, 0)]
+
+    def parte(vale, recoil=False):
+        """As medidas só dos tiros em que vale(tick)."""
+        meus = [x for x in tiros if vale(x[0])]
+        x = medir(meus, {t: h for t, h in danos.items() if vale(do_tiro(t))}, [m for m in mortes if vale(do_tiro(m[0]))], vel, mira,
+                  {t for t, _ in mortes if modo_de.get(do_tiro(t)) not in BOT_ANDA})
+        minutos = sum(b - a for a, b in zip(ticks, ticks[1:]) if vale(a) and vale(b) and modo_de.get(a) == modo_de.get(b)) / 64 / 60
+        x |= {"minutos": round(minutos, 1), "ritmo": _ritmo(x["kills"], minutos), "recuo": None}
+        if recoil:
+            x["recuo"] = recuo(meus, {t: a for t, (_, a) in minhas.items()})
+        return x
+
+    def com_armas(vale, recoil=False):
+        """O mesmo, com uma parte por arma quando mais de uma foi usada de verdade."""
+        x = parte(vale, recoil)
+        usadas = [a[0] for a in x["armas"] if a[1] >= MINIMO]
+        x["por_arma"] = [parte(lambda t: arma_de[t] == a and vale(t), recoil) for a in usadas] if len(usadas) > 1 else []
+        return x
+
+    nomes = list(dict.fromkeys(modo_de[t] for t in ticks if t in modo_de))
+    por_modo = []
+    for n in nomes:
+        vale = lambda t: modo_de.get(t) == n
+        if sum(map(vale, ticks)) < MINIMO:
+            continue
+        x = com_armas(vale, n == "Recoil")
+        if n in SEM_BOTS:
+            for y in (x, *x["por_arma"]):
+                y["acerto"] = y["hs"] = y["por_kill"] = y["ritmo"] = None
+        feitos = [e for e in ("Parado", "Counter-strafe") if sum(vale(t) and exercicio_de.get(t) == e for t in ticks) >= MINIMO]
+        x["exercicios"] = [{"modo": e, **com_armas(lambda t: vale(t) and exercicio_de.get(t) == e)} for e in feitos] if n == "Aquecimento" else []
+        por_modo.append({"modo": n, **x})
+    # o acerto do treino inteiro só faz sentido onde há bots
+    com_bots = any(n not in SEM_BOTS for n in nomes)
+    geral = com_armas((lambda t: modo_de.get(t) not in SEM_BOTS) if com_bots else lambda t: True)
+    return {**geral, "minutos": round((ticks[-1] - ticks[0]) / 64 / 60, 1), "modos": por_modo}
+
+
+def _ritmo(kills, minutos):
+    return round(kills / minutos, 1) if minutos >= 1 else None
+
+
+def modos(tiros, minhas, vel):
+    """({tick do tiro: modo do 5e_aimhub}, {tick: exercício do aquecimento}). Tiro sem posição fica com o modo do anterior."""
+    saida, andou, ultimo, antes = {}, {}, None, (-999, "")
+    for t, arma in tiros:
+        ultimo = sala(*minhas[t][0]) if t in minhas else ultimo
+        if ultimo:
+            saida[t] = ultimo
+        if arma in VELOCIDADE and (t - antes[0] > PAUSA or arma != antes[1]):
+            como = movimento(t, arma, vel)[0]
+            if como:
+                andou[t] = como != "Parado"
+        antes = t, arma
+    return saida, separar_aquecimento([t for t, m in saida.items() if m == "Aquecimento"], andou)
+
+
+def medir(tiros, danos, mortes, vel, mira, bot_parado):
+    """As medidas de um conjunto de tiros: [(tick, arma)], {tick: parte do corpo} e [(tick, morte)].
+    `bot_parado`: ticks das mortes em que o giro da mira pode ser medido."""
     por_arma, por_bala, jeitos, esperas, juntas = {}, {n: [0, 0] for n, _ in BALAS}, {}, [], 0
     primeiros_rifle, ultimo, bala = [], (-999, ""), 0
     for t, arma in tiros:
@@ -362,19 +540,17 @@ def analisar(caminho):
 
     kills, n_tiros, total = len(mortes), len(tiros), sum(j[0] for j in jeitos.values())
     acertos = sum(t in danos for t in {t for t, _ in tiros})
-    minutos = (tiros[-1][0] - tiros[0][0]) / 64 / 60
     esperas.sort()
-    return {"mapa": re.sub(r".*/", "", mapa), "minutos": round(minutos, 1), "tiros": n_tiros, "kills": kills,
+    return {"tiros": n_tiros, "kills": kills,
             "acerto": _pct(acertos, n_tiros), "hs": _pct(sum(k[1] for k in kills_arma.values()), kills),
             "por_kill": round(n_tiros / kills, 1) if kills else None,
-            "ritmo": round(kills / minutos, 1) if minutos >= 1 else None,
             "arma": max(por_arma, key=lambda a: por_arma[a][0]),
             "parado": _pct(sum(primeiros_rifle), len(primeiros_rifle)),
             "cabeca": _pct(sum(h == 1 for h in danos.values()), len(danos)),
             "strafe_ms": round(esperas[len(esperas) // 2] * 1000 / 64) if esperas else None,
             "juntas": juntas,
-            "chegada": passou_faltou(miras(comandos.get(eu, [])), [t for t, _ in tiros],
-                                     [t for t, d in mortes if d.get("headshot")], vel),
+            "chegada": passou_faltou(mira, [t for t, _ in tiros],
+                                     [t for t, d in mortes if d.get("headshot") and t in bot_parado], vel),
             "movimentos": [[m, j[0], _pct(j[0], total), _pct(j[1], j[0]), _pct(j[2], j[0])] for m in MOVIMENTOS if (j := jeitos.get(m))],
             "armas": [[a, x[0], _pct(x[1], x[0]), *(k := kills_arma.get(a, [0, 0]))[:1], _pct(k[1], k[0]), round(x[0] / k[0], 1) if k[0] else None]
                       for a, x in sorted(por_arma.items(), key=lambda i: -i[1][0])],

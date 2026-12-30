@@ -22,7 +22,7 @@ def main():
     servidor = Servidor(procurar=procurar, fechar_janela=lambda: janela.destroy())
     threading.Thread(target=servidor.serve_forever, daemon=True).start()
     janela = webview.create_window("Analisador CS2", f"http://127.0.0.1:{servidor.porta}/", width=1200, height=720,
-                                   min_size=(800, 560), maximized=True, background_color="#141318")
+                                   min_size=(800, 560), maximized=servidor.tarefas.preferencias()["maximizada"], background_color="#141318")
     try:
         webview.start()
     finally:

@@ -1,34 +1,12 @@
 // Tela inicial: o que corrigir agora, a meta do Premier e a foto da Steam com os números do jogador em volta.
-import { dataHora, esc, fundoDoMapa, media, n } from './util.js';
-import { botaoDaSugestao, semSugestao, SETA } from './telas.js';
+import { esc, fundoDoMapa, n } from './util.js';
+import { treinoNoInicio } from './treino.js';
+import { botaoDaSugestao, oscilacaoCurta, semSugestao, SETA } from './evolucao.js';
 import { silhueta } from './armas.js';
 import { variacao } from './blocos.js';
 import { comTermos, medida, rotulo, termo } from './termos.js';
 
-export { n };
-export const tempo = min => min < 60 ? `${Math.round(min)} min` : `${Math.floor(min / 60)}h${String(Math.floor(min % 60)).padStart(2, '0')}`;
-
-// `itens`: [valor, rótulo]
-function caixa(titulo, valor, classe, resto, itens) {
-  return `<div class="cx med"><div class="nome">${titulo}</div><div class="val"><b class="${classe}">${valor}</b> <small>${resto}</small></div>
-    <div class="miudos">${itens.map(([v, r]) => `<span><b>${v}</b> ${r}</span>`).join('')}</div></div>`;
-}
 const vazia = (titulo, texto) => `<div class="cx med"><div class="nome">${titulo}</div><p>${texto}</p></div>`;
-
-// mostra o que houver de melhor: a última gravação, senão a última sessão, senão os totais
-function caixaDeTreino(t) {
-  const g = t?.gravacoes.at(-1), s = t?.sessoes.at(-1), dia = x => dataHora(x).slice(0, 5);
-  if (g) return caixa(`Treino gravado · ${dia(g.quando)}`, n(g.acerto, 0, '%'), '', 'de acerto',
-    [[n(g.hs, 0, '%'), termo('hs', 'na cabeça')], [n(g.por_kill, 1), termo('porkill', 'tiros por kill')], [n(g.parado, 0, '%'), termo('parado_rifle', 'atira parado')]]);
-  if (s) {
-    const antes = media(t.sessoes.slice(0, -1).filter(x => s.modo && x.modo === s.modo).map(x => x.acerto)) ?? null, d = antes === null ? 0 : Math.round(s.acerto - antes);
-    return caixa(`${esc(s.modo || 'Último treino')} · ${dia(s.quando)}`, n(s.acerto, 0, '%'), d > 0 ? 'bom' : d < 0 ? 'ruim' : '', `de acerto${d ? ` (${d > 0 ? '+' : ''}${d} sobre a média)` : ''}`,
-      [[n(s.por_kill, 1), 'tiros por kill'], [n(s.ritmo, 1), 'kills/min'], [tempo(s.minutos), '']]);
-  }
-  return t?.total ? caixa('Treino · 5e_aimhub', n(t.total.acerto, 0, '%'), '', 'de acerto no total',
-    [[n(t.total.por_kill, 1), 'tiros por kill'], [tempo(t.total.minutos), 'de treino'], [dia(t.total.ultima), 'último']])
-    : vazia('Treino · 5e_aimhub', 'Nenhum treino salvo neste mapa.');
-}
 
 const FAIXA = 5000;  // as faixas do Premier vão de 5.000 em 5.000 (motor/raiox.py)
 function meta({ pontos, mudou }) {
@@ -59,8 +37,8 @@ export function agora({ jogador, partidas, premier, pausa }, s, recente, erro = 
   const passo = x ? `<h2>${esc(x.titulo)}</h2><p>${comTermos(x.porque)}</p><p><b>Faça assim:</b> ${comTermos(x.fazer[0])}</p>${botaoDaSugestao(x, 'principal')}`
     : `<p>${erro ? `Não consegui montar as sugestões: ${esc(erro)}` : s ? semSugestao(s) : 'Juntando suas partidas para sugerir o que treinar...'}</p>`;
   const outras = resto.length ? `<details class="mais"><summary>${resto.length === 1 ? 'Ver a outra sugestão' : `Ver as outras ${resto.length} sugestões`}</summary><div class="sugestoes">${resto.map(o =>
-    `<article class="cx sugestao"><h3>${esc(o.titulo)}</h3><p>${comTermos(o.porque)}</p><ul>${o.fazer.map(t => `<li>${comTermos(t)}</li>`).join('')}</ul>${botaoDaSugestao(o)}</article>`).join('')}</div></details>` : '';
-  return `${aviso}<div class="agora${premier ? '' : ' so'}"><article class="passo" style="${mapa ? fundoDoMapa(mapa) : ''}"><span class="rot">O que mais vale corrigir agora</span>${passo}</article>${premier ? meta(premier) : ''}</div>${s?.meta ? daSemana(s.meta) : ''}${outras}`;
+    `<article class="cx sugestao"><h3>${esc(o.titulo)}</h3><p>${comTermos(o.porque)}</p><ul>${[...o.fazer, ...o.treino].map(t => `<li>${comTermos(t)}</li>`).join('')}</ul>${botaoDaSugestao(o)}</article>`).join('')}</div></details>` : '';
+  return `${aviso}<div class="agora${premier ? '' : ' so'}"><article class="passo" style="${mapa ? fundoDoMapa(mapa) : ''}"><span class="rot">O que mais vale corrigir agora</span>${passo}</article>${premier ? meta(premier) : ''}</div>${s?.meta ? daSemana(s.meta) : ''}${oscilacaoCurta(s?.oscila)}${outras}`;
 }
 
 /** Tendência do rating, para a caixa de desempenho. */
@@ -86,12 +64,12 @@ export function perfil({ jogador, foto, partidas: p, carreira: c, treino: t }) {
       [c.arma ? `Kills de ${silhueta(c.arma, 'icone')}` : 'Kills da arma preferida', n(c.arma_kills)], ['Tempo em partida', n(c.horas, 0, 'h')]]) : vazia('Carreira no CS', semSteam),
     p ? ficha(ultimas[0].toUpperCase() + ultimas.slice(1), [[rotulo('Headshot'), n(p.hs, 0, '%')], [termo('abertura', 'Primeiros duelos vencidos'), n(p.aberturas, 0, '%')], [termo('clutch', 'Clutches vencidos'), `${p.clutches_ganhos} de ${p.clutches}`],
       [termo('ajuste'), n(p.angulo, 1, '°')], [termo('parado_rifle', 'Rajadas de rifle com você parado'), n(p.parado, 0, '%')]]) : vazia('Suas partidas', semPartidas),
-    caixaDeTreino(t),
   ];
   return `<h2>Como você está jogando</h2>${p ? `<p class="nota">Média ${p.total === 1 ? 'da' : 'das'} ${ultimas}. Nas réguas, quanto mais à direita, melhor. Clique num nome sublinhado para ver o que significa.</p>` : ''}
     <div class="cx perfil"><div class="lado">${esquerda}</div>
     <figure class="foto">${foto ? `<img src="/foto.png?${esc(jogador)}" alt="Sua foto na Steam">` : `<span aria-hidden="true">${esc([...nome][0] || '?')}</span>`}
       ${nome ? `<figcaption><b>${esc(nome)}</b>${p ? `<span>${p.vitorias} ${p.vitorias === 1 ? 'vitória' : 'vitórias'} em ${p.total === 1 ? '1 partida' : `${p.total} partidas`}</span>` : ''}</figcaption>` : ''}</figure>
     <div class="lado">${direita}</div></div>
+    ${treinoNoInicio(t, p?.parado)}
     <details class="mais"><summary>Carreira e outros números</summary><div class="outros">${outros.join('')}</div></details>`;
 }

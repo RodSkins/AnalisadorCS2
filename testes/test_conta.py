@@ -49,6 +49,21 @@ class Conta(unittest.TestCase):
         b._copiar(so_novidade=True)
         self.assertEqual(self.s.pedidos, pedidos, "sem novidade, não usa a rede")
 
+    def test_treino_apagado_some_no_outro_computador(self):
+        a = self.pc("a")
+        historico.guardar_treino("sessoes", EU, 1, 10.0, {"tiros": 5})
+        historico.guardar_treino("gravacoes", EU, "treino_1.dem", 11.0, {"tiros": 5})
+        self.entrar(a, criar=True)
+        b = self.pc("b")
+        self.entrar(b)
+        self.assertEqual(historico.treinos("gravacoes", EU)[0][2], {"tiros": 5})
+        historico.apagar_treino(EU, ["treino_1.dem"], 1)
+        b._copiar()
+        a = self.pc("a")
+        self.entrar(a)
+        self.assertEqual(historico.treinos("gravacoes", EU)[0][2], {})
+        self.assertEqual(list(historico.sessoes_apagadas(EU)), [1])
+
     def test_outra_conta_nao_ve(self):
         a = self.pc("a")
         historico.registrar("a.dem", "2026-01-01 10:00", partida(), EU)

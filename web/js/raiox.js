@@ -4,7 +4,7 @@ import { cabecalho, cartoes, explica, faixa, linhaDoTempo, medidor, premier, tab
 import { guardarMedidas, medida as grande, nota as avaliar, rotulo, selo } from './termos.js';
 import { silhueta } from './armas.js';
 import { imagemDoMapa, projetar, TAMANHO } from './radar.js';
-import { n } from './perfil.js';
+import { n } from './util.js';
 
 const estado = { aba: 0, escopo: '', mapaMira: '', mapaGranada: '', tipo: '' };  // vale enquanto o app está aberto
 const ABAS = [['Próximo Degrau', degrau], ['Mira', mira], ['Decisões', decisoes], ['Granada Perdida', granadas], ['Cabeça Fria', cabeca]];
@@ -131,7 +131,7 @@ function miraPronta(r) {
     ${falas.join('') || fala('bom', 'Altura e lado da mira estão bons na maioria dos contatos.')}
     <div class="mapa-duelos"><div><div class="filtros">${escolherMapa(r, 'mapaMira', c)}</div><div class="mapas"><figure><canvas data-mira width="${TAMANHO}" height="${TAMANHO}"></canvas></figure></div>
       ${nota('<b class="bom">Verde</b>: até 3°. <b class="medio">Amarelo</b>: até 8°. <b class="ruim">Vermelho</b>: mais que isso. O ponto cheio é você; o vazio, o adversário.')}</div>
-    <div>${zonas.length ? `<h3>Onde a mira chega pior</h3>${zonas.slice(0, 8).map(z => `<div class="zona parada"><b>${esc(lugar(z.nome))}</b><b>${n(z.erro, 1, '°')}</b><small>${esc(nomeMapa(z.mapa))} · ${z.q} contatos · ${
+    <div>${zonas.length ? `<h3>Onde a mira chega pior</h3>${zonas.slice(0, 8).map(z => `<div class="zona parada"><b>${esc(lugar(z.nome, z.mapa))}</b><b>${n(z.erro, 1, '°')}</b><small>${esc(nomeMapa(z.mapa))} · ${z.q} contatos · ${
       z.lado > 4 ? 'longe do canto' : z.altura > 2 ? 'mira baixa' : z.altura < -2 ? 'mira alta' : 'o erro varia'}</small></div>`).join('')}` : nota('Ainda não há 3 contatos no mesmo lugar.')}</div></div>
     <div class="colunas">${evolucao(r, 'mira', 'reacao')}</div>
     ${explica('Contato visual é o instante em que o próprio jogo marca que você viu o adversário. Só entram adversários que apareceram perto de onde você olhava: quem surge pelas costas não conta. Tempo até o primeiro tiro inclui a mira, não só o reflexo.')}`;
@@ -155,7 +155,7 @@ function mortes(r) {
     <div class="colunas"><div class="cx"><h3>Por quê</h3>${Object.entries(MOTIVOS).map(([k, texto]) => barra(texto[0].toUpperCase() + texto.slice(1), ...contar(k))).join('')}
       ${explica('Longe do time: havia companheiro vivo, mas a mais de 25 m de você, e ninguém matou o assassino em 5 s. O app não enxerga paredes, então não sabe se você tinha cobertura.')}</div>
     ${lista('Mortes de graça mais recentes', gratis.toReversed().map(x => linha(r, x, x.d.round, x.d.seg, x.d.motivos.map(k => MOTIVOS[k]).join(' e ').replace(/^./, c => c.toUpperCase()),
-      [x.d.lugar && esc(lugar(x.d.lugar)), x.d.aliado !== null && x.d.motivos.includes('sozinho') && `companheiro mais próximo a ${x.d.aliado} m`].filter(Boolean).join(' · '))), 5)}</div>${evolucao(r, 'gratis')}`;
+      [x.d.lugar && esc(lugar(x.d.lugar, r.sel[x.partida].mapa)), x.d.aliado !== null && x.d.motivos.includes('sozinho') && `companheiro mais próximo a ${x.d.aliado} m`].filter(Boolean).join(' · '))), 5)}</div>${evolucao(r, 'gratis')}`;
 }
 
 function vinganca(r) {

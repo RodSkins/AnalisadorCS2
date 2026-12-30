@@ -1,5 +1,6 @@
 // Replay 2D da partida, desenhado em canvas. A tela é montada uma vez; os rounds são trocados dentro dela.
-import { cor, esc, lugar, metros, n as decimal, qtd, relogio, svg } from './util.js';
+import { montarChao } from './chao.js';
+import { cor, esc, ler, lugar, metros, n as decimal, qtd, relogio, svg } from './util.js';
 import { doInventario, imagem, interno, nomeArma } from './armas.js';
 import * as fx from './efeitos.js';
 import { imagemDoMapa, projetar, TAMANHO } from './radar.js';
@@ -14,7 +15,8 @@ const FIM = { t_killed: 'terroristas eliminados', ct_killed: 'contraterroristas 
 const GRANADA = { smoke: 'Smoke', fogo: 'Molotov', flash: 'Flash', he: 'HE' };
 const NOME_LADO = { 2: 'TR', 3: 'CT' };
 // valem enquanto o app está aberto; `seguindo` é de uma partida só
-const preferencias = { vel: '1', nomes: 'auto', tam: '13', andar: 'auto', trajetos: true, rastro: true, tiro: true, lenta: false, emendar: false };
+const preferencias = { vel: '1', nomes: 'auto', tam: '13', andar: 'auto', trajetos: true, rastro: true, tiro: true, sinal: true, lenta: false, emendar: false };
+export const definirVelocidade = v => { preferencias.vel = String(v); };
 let seguido = null;
 
 // parte da imagem que tem mapa de verdade: [x, y, largura, altura]
@@ -53,7 +55,7 @@ const MARCACAO = `<div class="rp" data-e="rp">
   <div class="ctrl"><button class="principal tocar" data-e="tocar"></button>
     <button data-e="ant" class="so-ic" title="Seu lance anterior (tecla P)" aria-label="Seu lance anterior"><svg class="ic cheio" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14L9 12zM5 5h2v14H5z"/></svg></button><button data-e="prox" title="Seu próximo lance (tecla N)"><span class="tx">Seu próximo lance </span><svg class="ic cheio" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14l10-7zM17 5h2v14h-2z"/></svg></button>
     <button data-e="soMeus" aria-pressed="false" title="Toca só os segundos em volta das suas kills e mortes, na partida toda"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg><span class="tx"> Só os meus lances</span></button>
-    <select data-e="vel" aria-label="Velocidade" title="Velocidade"><option value=".5">0,5x</option><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select>
+    <select data-e="vel" aria-label="Velocidade" title="Velocidade"><option value="0.5">0,5x</option><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select>
     <div class="fim"><button data-e="eu" aria-pressed="false" title="Seguir você (tecla F)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/></svg><span class="tx"> Seguir você</span></button><button data-e="bLista" aria-expanded="false" title="Lista do round"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="tx"> Lista do round</span></button><button data-e="bExibir" aria-expanded="false" title="Exibir"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span class="tx"> Exibir</span></button><button data-e="cheia" title="Tela cheia"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span class="tx"> Tela cheia</span></button>
       <div class="menuzinho" data-e="exibir" hidden>
         <label>Nomes no mapa <select data-e="nomes"><option value="auto">automático</option><option value="todos">todos</option><option value="time">só do seu time</option><option value="nenhum">nenhum</option></select></label>
@@ -62,6 +64,7 @@ const MARCACAO = `<div class="rp" data-e="rp">
         <label><input type="checkbox" data-e="trajetos"> Trajeto das granadas</label>
         <label><input type="checkbox" data-e="rastro"> Por onde você andou nos últimos 6 s</label>
         <label><input type="checkbox" data-e="tiro"> Linha de quem matou até quem morreu</label>
+        <label data-e="campoSinal"><input type="checkbox" data-e="sinal"> Seta ▼ em quem está embaixo de outro lugar</label>
         <label><input type="checkbox" data-e="lenta"> Câmera lenta nos seus lances</label>
         <label><input type="checkbox" data-e="emendar"> Tocar os rounds em seguida</label>
         <p class="suave" data-e="semCegos" hidden>Esta partida não mostra quem ficou cego por flash: ela foi analisada antes de o aplicativo guardar isso.</p>
@@ -77,7 +80,8 @@ export async function montarReplay(raiz, { p, eu, round: primeiroRound, buscarRo
   const guardados = new Map();
   if (seguido?.p !== p) seguido = null;  // não segura a partida anterior na memória
   // mapa de dois andares: sem a imagem do de baixo, o replay segue só com o de cima
-  const [mapa, mapaBaixo] = await Promise.all([imagemDoMapa(p.mapa), p.radar.corte === null ? null : imagemDoMapa(`${p.mapa}_lower`).catch(() => null), buscar(primeiroRound)]);
+  const [mapa, mapaBaixo, , chao] = await Promise.all([imagemDoMapa(p.mapa), p.radar.corte === null ? null : imagemDoMapa(`${p.mapa}_lower`).catch(() => null), buscar(primeiroRound),
+    ler('chao', { mapa: p.mapa }).then(d => montarChao(d, p.radar.corte)).catch(() => null)]);  // sem ele, só falta a marca
   if (!emUso()) return () => {};
   raiz.innerHTML = MARCACAO;
   const e = Object.fromEntries([...raiz.querySelectorAll('[data-e]')].map(x => [x.dataset.e, x]));
@@ -193,7 +197,7 @@ export async function montarReplay(raiz, { p, eu, round: primeiroRound, buscarRo
     return l;
   }
   function explicar(m) {
-    const longe = m.de === m.em ? null : metros(m.pde, m.pem), onde = [m.de && m.de !== m.em && m.lde && `${quem(m.de)}: ${lugar(m.lde)}`, m.lem && `${m.em === eu.sid ? 'você' : nome(m.em)}: ${lugar(m.lem)}`].filter(Boolean).join(', ');
+    const longe = m.de === m.em ? null : metros(m.pde, m.pem), onde = [m.de && m.de !== m.em && m.lde && `${quem(m.de)}: ${lugar(m.lde, p.mapa)}`, m.lem && `${m.em === eu.sid ? 'você' : nome(m.em)}: ${lugar(m.lem, p.mapa)}`].filter(Boolean).join(', ');
     const titulo = frase(m), k = lances.indexOf(m);
     return `<h3 class="${m.em === eu.sid ? 'ruim' : m.de === eu.sid && m.inimigo ? 'bom' : ''}">${esc(titulo)}</h3>${soMeus ? '' : '<button class="fechar" data-fechar aria-label="Fechar explicação">✕</button>'}
       <p>${horaEm(m.seg)} · ${esc(nomeArma(m.arma))}${m.hs ? ', na cabeça' : ''}${longe === null ? '' : ` · ${Math.round(longe)} m`}${onde ? ` · ${esc(onde)}` : ''}</p>
@@ -430,10 +434,12 @@ export async function montarReplay(raiz, { p, eu, round: primeiroRound, buscarRo
   function desenharJogadores(i, f, E, R, baixo) {
     const { L, numero: alturaDoNumero } = tamanhos(), frente = sid => sid === seguindo ? 2 : sid === eu.sid ? 1 : 0;
     // você e quem está sendo seguido ficam por cima dos outros
-    for (const j of [...D.quadros[i]].sort((a, b) => frente(a[SID]) - frente(b[SID]))) {
+    const sob = new Set(chao && e.sinal.checked ? D.quadros[i].filter(j => chao.embaixo(j[PX], j[PY], j[PZ])).map(j => j[SID]) : []);
+    // quem está embaixo é desenhado antes, como no mapa de verdade
+    for (const j of [...D.quadros[i]].sort((a, b) => sob.has(b[SID]) - sob.has(a[SID]) || frente(a[SID]) - frente(b[SID]))) {
       const sid = j[SID], n = porSid[i + 1]?.get(sid) || j, [x, y] = posicao(j, i, f), giro = ((n[YAW] - j[YAW] + 540) % 360 - 180) * f;
       const comNome = mostraNome(sid), outroAndar = corte !== null && j[PZ] < corte !== baixo;
-      fx.jogador(c, { x, y, a: -(j[YAW] + giro) * Math.PI / 180, tinta: cores[j[LADO]], vida: j[VIDA], sou: sid === eu.sid, outroAndar,
+      fx.jogador(c, { x, y, a: -(j[YAW] + giro) * Math.PI / 180, tinta: cores[j[LADO]], vida: j[VIDA], sou: sid === eu.sid, outroAndar, embaixo: sob.has(sid),
         atirando: tirosDe[sid]?.some(t => T >= t && T - t < .12), ferido: porSid[i - 1]?.get(sid)?.[VIDA] > j[VIDA], comC4: D.inventarios[j[INV]].includes('C4 Explosive'),
         arma: comNome ? doInventario(j[ARMA]) : null, nomeArma: comNome ? j[ARMA] : '', nome: comNome ? nome(sid) : '', seguido: sid === seguindo, cego: cegueira(sid), R, E, L });
       c.font = `700 ${alturaDoNumero}px "Segoe UI", sans-serif`; c.textAlign = 'center'; c.fillStyle = outroAndar ? '#fff' : '#0b0a0e'; c.fillText(numero[sid], x, y + alturaDoNumero * .36);

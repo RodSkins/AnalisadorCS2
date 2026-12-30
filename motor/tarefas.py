@@ -9,6 +9,9 @@ ARQ_JOGADOR = DADOS / "jogador_padrao.json"
 ARQ_RESUMOS = DADOS / "resumos.json"
 ARQ_OPCOES = DADOS / "opcoes.json"
 CACHE = DADOS / "cache"
+# escolhas da tela Configurações: (padrão, valores aceitos)
+PREFERENCIAS = {"tela": ("inicio", ("inicio", "biblioteca", "raiox", "evolucao", "mapas", "armas", "treino")), "maximizada": (True, (True, False)),
+                "destaque": ("laranja", ("laranja", "roxo", "rosa", "ciano")), "conjunto": (20, (10, 20, 30)), "velocidade": (1, (.5, 1, 2, 4))}
 GUARDADAS = DADOS / "guardadas"  # análises de demos já apagadas; não podem ser refeitas, então nunca são limpas
 PRAZOS = (0, 30, 60, 90, 180)  # dias até apagar uma demo sozinho; 0 = nunca
 AUTOMATICAS = 8  # quantas partidas recentes são lidas sem pedir
@@ -114,7 +117,7 @@ class Tarefas:
         return f"{demo}|{info.st_mtime}|{info.st_size}|2"
 
     def situacao(self, demo, info):
-        if any((self.cache_de(demo, info) / n).exists() for n in ("partida.json.gz", "treino_2.json.gz")):
+        if any((self.cache_de(demo, info) / n).exists() for n in ("partida.json.gz", "treino_5.json.gz")):
             return "pronta"
         chave = self._chave(demo, info)
         return ("lendo" if self.lendo == chave else "fila" if any(self._chave(*x) == chave for x in self.fila)
@@ -142,7 +145,7 @@ class Tarefas:
                                "erros": [[n, self.erros[k]] for k, n in treinos.items() if k in self.erros],
                                "arquivos": [{"id": str(d), "nome": d.stem, "data": i.st_mtime, "tamanho": i.st_size} for d, i in self.treinos()]},
                     "esperando_jogo": self.esperando_jogo, "apagar_dias": self.opcoes.get("apagar_dias", 0),
-                    "buscar_ao_abrir": bool(self.opcoes.get("buscar_ao_abrir"))}
+                    "buscar_ao_abrir": bool(self.opcoes.get("buscar_ao_abrir")), "preferencias": self.preferencias()}
 
     @staticmethod
     def jogador():
@@ -208,6 +211,18 @@ class Tarefas:
                 self.avulsa = None
             if not treino:
                 self._dispensar(demo.name)
+
+    def apagar_treino(self, arquivo=None, sessao=None):
+        """Apaga os números de um treino e, se ele foi gravado, a gravação que ainda estiver no disco."""
+        jogador = self.jogador()
+        if not jogador:
+            raise OSError("Defina o seu jogador como padrão primeiro.")
+        with self.trava:
+            for demo, info in [x for x in self.treinos() if x[0].name == arquivo]:
+                if self.lendo == self._chave(demo, info):
+                    raise OSError("Esta gravação está sendo lida agora. Espere terminar.")
+                self.apagar(str(demo))
+            historico.apagar_treino(jogador, [arquivo] if arquivo else [], sessao)
 
     def _dispensar(self, nome):
         """Lembra o que foi apagado, para a busca na Steam não baixar de novo."""
@@ -323,6 +338,18 @@ class Tarefas:
                 self.processo.terminate()
 
     # ---- Steam
+
+    def preferencias(self):
+        guardadas = self.opcoes.get("preferencias", {})
+        return {k: guardadas.get(k, padrao) for k, (padrao, _) in PREFERENCIAS.items()}
+
+    def preferir(self, chave, valor):
+        padrao, aceitos = PREFERENCIAS.get(chave, (None, ()))
+        if valor not in aceitos or isinstance(valor, bool) != isinstance(padrao, bool):  # para o Python, True é igual a 1
+            raise ValueError("Opção desconhecida.")
+        with self.trava:
+            self.opcoes["preferencias"] = {**self.opcoes.get("preferencias", {}), chave: valor}
+            _gravar(ARQ_OPCOES, json.dumps(self.opcoes))
 
     def mudar_busca_ao_abrir(self, valor):
         with self.trava:

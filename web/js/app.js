@@ -1,20 +1,23 @@
 // Liga tudo: barra lateral, escolha da partida e do jogador, abas.
-import { dataHora, el, esc, fundoDoMapa, ler, LUGARES, mandar, nomeMapa, qtd } from './util.js';
+import { dataHora, el, esc, fundoDoMapa, ler, mandar, nomeMapa, qtd } from './util.js';
 import * as telas from './telas.js';
+import { dependeDasSugestoes, evolucao } from './evolucao.js';
 import { agora, perfil, tendencia } from './perfil.js';
 import { clutches, clutchesGerais } from './clutches.js';
 import { detalhes } from './detalhes.js';
-import { treino } from './treino.js';
+import { oQueTreinar, treino } from './treino.js';
+import { armasDaPartida, arsenal } from './arsenal.js';
 import { escolherAba, montarRaiox } from './raiox.js';
 import { mapas } from './mapas.js';
 import { montarMapa, recorte } from './radar.js';
-import { montarReplay } from './replay.js';
+import { definirVelocidade, montarReplay } from './replay.js';
+import { carregarNomes, montarNomes } from './config.js';
 import { partidasEDemos } from './partidas.js';
 import { esquecerNumeros, guardarMedidas, guardarPerfil, ligarTermos, listaDeTermos } from './termos.js';
 
 const ABAS = [
   ['Sua partida', abaSuaPartida], ['Visão geral', telas.visaoGeral], ['Detalhes', c => abaDetalhes(c)], ['Utilitárias', c => abaUtilitarias(c)],
-  ['Duelos', c => abaDuelos(c)], ['Round a round', telas.roundARound], ['Clutches', abaClutches], ['Mapa', abaMapa], ['Replay 2D', abaReplay],
+  ['Duelos', c => abaDuelos(c)], ['Armas', abaArmas], ['Round a round', telas.roundARound], ['Clutches', abaClutches], ['Mapa', abaMapa], ['Replay 2D', abaReplay],
 ];
 const REPLAY = ABAS.findIndex(a => a[1] === abaReplay), ROUNDS = ABAS.findIndex(a => a[1] === telas.roundARound), DUELOS = ABAS.findIndex(a => a[0] === 'Duelos');
 
@@ -59,19 +62,21 @@ async function mostrarPerfil() {
   guardarPerfil(p.partidas);
   escrever('perfil', perfil(p));
   escrever('agora', agora(p, s, recente));
-  if (s || !p.jogador || !p.partidas) { if (s) mostrarTendencia(s); return; }
+  if (s || !p.jogador || !p.partidas) { mostrarNoPerfil(s ?? { tendencia: [], treinar: [], partidas: 0 }, p.treino); return; }
   // na primeira vez o cálculo leva alguns segundos: o resto da tela não espera
   try {
     const dados = await ler('sugestoes', { jogador: p.jogador });
     if (minha !== vezPerfil) return;
     sugeridas = { de, dados };
     escrever('agora', agora(p, dados, recente));
-    mostrarTendencia(dados);
-  } catch (erro) { if (minha === vezPerfil) escrever('agora', agora(p, null, recente, erro.message)); }
+    mostrarNoPerfil(dados, p.treino);
+  } catch (erro) { if (minha === vezPerfil) { escrever('agora', agora(p, null, recente, erro.message)); mostrarNoPerfil(null, p.treino, erro.message); } }
 }
-function mostrarTendencia(s) {
-  const lugar = el('perfil').querySelector('[data-tendencia]');
-  if (lugar) lugar.innerHTML = tendencia(s);
+/** O que depende das sugestões, que chegam depois do resto do Início. */
+function mostrarNoPerfil(s, t, erro) {
+  const nota = el('perfil').querySelector('[data-tendencia]'), treinar = el('perfil').querySelector('[data-treinar]');
+  if (nota && s?.tendencia.length) nota.innerHTML = tendencia(s);
+  if (treinar) treinar.innerHTML = oQueTreinar(s, t, erro);
 }
 
 function lateral() {
@@ -83,6 +88,7 @@ function lateral() {
     el(id).innerHTML = esc(steam.texto) + (steam.progresso === null ? '' :
       ` ${Math.round(100 * steam.progresso)}%<div class="trilho"><i style="width:${100 * steam.progresso}%"></i></div>`);
   }
+  mostrarPreferencias();
   if (document.activeElement !== el('pasta')) el('pasta').value = estado.pasta;
   el('pasta-aviso').textContent = estado.pasta_ok ? '' : 'Pasta não encontrada.';
   for (const b of document.querySelectorAll('.lateral [data-ir]')) b.setAttribute('aria-current', b.dataset.ir === tela);
@@ -173,7 +179,7 @@ function recolher(sim) {
   for (const b of document.querySelectorAll('.menu button')) b.title = sim ? b.textContent : '';
 }
 
-/** Muda de tela: 'inicio', 'biblioteca', 'partida', 'evolucao', 'treino', 'mapas', 'raiox', 'glossario', 'conta' ou 'config'. Quem chama desenha a partida, se for o caso. */
+/** Muda de tela: 'inicio', 'biblioteca', 'partida', 'evolucao', 'armas', 'treino', 'mapas', 'raiox', 'glossario', 'conta' ou 'config'. Quem chama desenha a partida, se for o caso. */
 function irTela(nova) {
   tela = document.body.dataset.tela = nova;
   limparTela();
@@ -188,7 +194,8 @@ function irTela(nova) {
   apagando = null;
   lateral();
   if (nova === 'evolucao') mostrarEvolucao();
-  if (nova === 'treino') mostrarTreino();
+  if (nova === 'treino') { apagandoTreino = null; mostrarTreino(); }
+  if (nova === 'armas') mostrarArmas();
   if (nova === 'mapas') mostrarMapas();
   if (nova === 'raiox') mostrarRaiox();
   if (nova === 'glossario') mostrarGlossario();
@@ -201,6 +208,7 @@ async function atualizar() {
     estado = await ler('estado');
     lateral();
     if (tela === 'mapas' && chaveMapas() !== mapasDe) mostrarMapas();
+    if (tela === 'armas' && chaveMapas() !== armasDe) mostrarArmas();
     if (tela === 'raiox' && chaveMapas() !== raioxDe) mostrarRaiox();
     if (tela === 'treino' && JSON.stringify(estado.treino) !== treinoDe) mostrarTreino();
     const atual = estado.partidas.find(m => m.id === escolhida);
@@ -260,12 +268,49 @@ async function escolherJogador(sid) {
   mostrar(comecar);
 }
 
-let treinoDe = '';
-async function mostrarTreino() {
+let treinoDe = '', dadosDoTreino = null, treinoVisto = {}, apagandoTreino = null;
+const desenharTreino = (aviso = '') => { el('painel').innerHTML = treino(dadosDoTreino, estado.treino, treinoVisto, apagandoTreino, aviso); };
+function escolherNoTreino({ treinoCampo: campo, treinoValor: v }) {
+  const daLista = campo === 'arquivo', doCartao = campo === 'modo' && !treinoVisto.modo;
+  // trocar de treino mantém o modo; trocar de modo recomeça pelo exercício inteiro
+  treinoVisto = { ...treinoVisto, ...(campo === 'modo' ? { exercicio: '', arma: '' } : campo === 'exercicio' ? { arma: '' } : {}), [campo]: v };
+  desenharTreino();
+  if (daLista || doCartao) el('painel').querySelector('.capa-treino').scrollIntoView();  // as instruções ficam acima
+  focar(`.escolha [data-treino-campo="${daLista ? 'modo' : campo}"][aria-pressed=true]`);
+}
+// a tela é refeita a cada escolha: as instruções continuam como o jogador deixou. O toggle não sobe até o painel, só desce
+el('painel').addEventListener('toggle', e => { if ('gravar' in e.target.dataset) treinoVisto = { ...treinoVisto, gravar: e.target.open }; }, true);
+async function copiar(b) {
+  let texto = 'Copiado';
+  try { await navigator.clipboard.writeText(b.dataset.copiar); } catch {
+    getSelection().selectAllChildren(b.previousElementSibling);  // sem permissão, deixa o comando selecionado
+    texto = document.execCommand('copy') ? 'Copiado' : 'Use Ctrl+C';
+  }
+  b.textContent = texto;
+  setTimeout(() => { b.textContent = 'Copiar'; }, 2000);
+}
+async function apagarTreino(b) {
+  const { apagarTreino: id, dados } = b.dataset;
+  if (!dados) {  // o primeiro clique só pergunta; o vazio desiste
+    const antes = apagandoTreino;
+    apagandoTreino = id || null;
+    desenharTreino();
+    return focar(`[data-apagar-treino="${id ? '' : CSS.escape(antes)}"]`);
+  }
+  b.disabled = true;
+  let aviso = '';
+  try { await mandar('apagar_treino', JSON.parse(dados)); } catch (erro) { aviso = erro.message; }
+  apagandoTreino = null;
+  await atualizar();
+  await mostrarTreino(aviso);
+}
+async function mostrarTreino(aviso = '') {
   treinoDe = JSON.stringify(estado.treino);
-  let html;
-  try { html = treino(await ler('treino'), estado.treino); } catch (erro) { html = `<div class="espera">${esc(erro.message)}</div>`; }
-  if (tela === 'treino') el('painel').innerHTML = html;
+  let erro;
+  try { dadosDoTreino = await ler('treino'); } catch (e) { erro = e; }
+  if (tela !== 'treino') return;
+  if (erro) el('painel').innerHTML = `<div class="espera">${esc(erro.message)}</div>`;
+  else desenharTreino(aviso);
 }
 
 el('painel').addEventListener('change', async e => {
@@ -277,7 +322,7 @@ el('painel').addEventListener('change', async e => {
 
 // dicas do mapa escolhido na tela; sem escolha, o jogado por último
 let mapasDe = '', mapaEscolhido = null;
-let vezMapas = 0;
+let vezMapas = 0, irAosLugares = false;  // quem chega por uma sugestão cai direto nos lugares do mapa
 const comigo = new Set();  // colegas marcados para o próximo jogo
 const chaveMapas = () => JSON.stringify([estado.jogador_padrao, estado.partidas.filter(m => m.situacao === 'pronta').map(m => m.id)]);
 async function mostrarMapas() {
@@ -290,7 +335,10 @@ async function mostrarMapas() {
     for (const sid of comigo) if (!opcoes.colegas.some(c => c.sid === sid)) comigo.delete(sid);
     html = mapas(opcoes, await ler('preparo', { mapa: mapaEscolhido, colegas: [...comigo].join() }), comigo);
   } catch (erro) { mapasDe = ''; html = `<div class="espera">${esc(erro.message)}</div>`; }
-  if (minha === vezTela && pedido === vezMapas) el('painel').innerHTML = html;
+  if (minha !== vezTela || pedido !== vezMapas) return;
+  el('painel').innerHTML = html;
+  if (irAosLugares) el('painel').querySelector('#lugares-do-mapa')?.scrollIntoView?.({ block: 'start' });
+  irAosLugares = false;
 }
 
 const listarTermos = () => escrever('glossario-lista', listaDeTermos(el('glossario-busca').value));
@@ -303,6 +351,23 @@ async function mostrarGlossario() {
     if (minha === vezTela) listarTermos();
   };
   await Promise.all([completar('perfil', r => guardarPerfil(r.partidas)), completar('raiox', r => guardarMedidas(r.medidas))]);
+}
+
+let armasDe = '', dadosDasArmas = null, armaVista = '';
+async function mostrarArmas() {
+  armasDe = chaveMapas();
+  const minha = vezTela;
+  if (!el('painel').firstChild) el('painel').innerHTML = '<div class="espera">Juntando suas partidas... Na primeira vez leva alguns segundos.</div>';
+  try {
+    const dados = await ler('armas');
+    if (minha === vezTela) { dadosDasArmas = dados; el('painel').innerHTML = arsenal(dados, armaVista); }
+  } catch (erro) { armasDe = ''; if (minha === vezTela) el('painel').innerHTML = `<div class="espera">${esc(erro.message)}</div>`; }
+}
+function verArma({ dataset: { verArma: arma } }) {
+  armaVista = arma;
+  el('painel').innerHTML = arsenal(dadosDasArmas, arma);
+  el('painel').querySelector('.arma-aberta').scrollIntoView?.({ block: 'start' });
+  focar(`.armas-lista [data-ver-arma="${arma}"]`);
 }
 
 let raioxDe = '';
@@ -325,23 +390,22 @@ function abrirNoReplay(id, round, seg) {
   if (ctx && id === escolhida) { ctx.round = round; mostrar(comecar); } else abrir(id, { round, comecar });
 }
 
+let evo = { aba: 0, medida: 'rating', historico: null, s: null, erro: '' };
+const desenharEvolucao = () => { el('painel').innerHTML = evolucao(evo); };
 async function mostrarEvolucao() {
   // o jogador escolhido na partida aberta; sem nenhuma, o padrão
-  const jogador = ctx?.eu?.sid || estado.jogador_padrao, minha = vezTela;
+  const jogador = ctx?.eu?.sid || estado.jogador_padrao || '0', minha = vezTela;
   if (!el('painel').firstChild) el('painel').innerHTML = '<div class="espera">Juntando suas partidas...</div>';
   try {
-    const historico = await ler('historico', { jogador: jogador || '0' });
-    if (minha === vezTela) { el('painel').innerHTML = telas.evolucao(historico, ctx?.eu?.nome); mostrarSugestoes(jogador); }
-  } catch (erro) { if (tela === 'evolucao') el('painel').innerHTML = `<div class="espera">${esc(erro.message)}</div>`; }
-}
-
-// chegam depois do resto: na primeira vez o cálculo leva alguns segundos
-async function mostrarSugestoes(jogador) {
-  const lugar = el('painel').querySelector('[data-sugestoes]');
-  if (!lugar || !jogador) return;
-  lugar.innerHTML = '<p class="nota">Juntando suas partidas para sugerir o que treinar...</p>';
-  try { lugar.innerHTML = telas.sugestoes(await ler('sugestoes', { jogador })); }
-  catch (erro) { lugar.innerHTML = `<p class="nota erro">Não consegui montar as sugestões: ${esc(erro.message)}</p>`; }
+    const historico = await ler('historico', { jogador });
+    if (minha !== vezTela) return;
+    evo = { ...evo, nome: ctx?.eu?.nome, historico, s: null, erro: '' };
+    desenharEvolucao();
+  } catch (erro) { if (minha === vezTela) el('painel').innerHTML = `<div class="espera">${esc(erro.message)}</div>`; return; }
+  // chegam depois do resto: na primeira vez o cálculo leva alguns segundos
+  try { const s = await ler('sugestoes', { jogador }); if (minha !== vezTela) return; evo.s = s; }
+  catch (erro) { if (minha !== vezTela) return; evo.erro = erro.message; }
+  if (dependeDasSugestoes(evo.aba)) desenharEvolucao();  // nas outras, redesenhar só fecharia o que está aberto
 }
 
 function mostrar(comecar = 0) {
@@ -399,6 +463,20 @@ async function abaClutches(c) {
   }
 }
 
+async function abaArmas(c) {
+  const minha = vezTela, painel = el('painel'), desenhar = (dela, geral) => { if (minha === vezTela) painel.innerHTML = armasDaPartida(c.eu, dela[c.eu.sid] || {}, geral, estado.jogador_padrao); };
+  painel.innerHTML = '<div class="espera">Juntando as armas...</div>';
+  try {
+    const dela = await (c.armas ??= ler('armas', { id: c.id }));
+    desenhar(dela, null);
+    desenhar(dela, await ler('armas', { jogador: c.eu.sid }));
+  } catch (erro) {
+    c.armas = null;
+    console.error(erro);
+    if (minha === vezTela) painel.innerHTML = `<div class="dica">Não consegui juntar as armas: ${esc(erro.message)}</div>`;
+  }
+}
+
 function abaMapa(c) {
   if (!c.p.radar) return '<div class="dica">Sem radar para este mapa.</div>';
   const minha = vezTela;
@@ -429,10 +507,14 @@ el('abas').onclick = ev => {
   if (b) { aba = +b.dataset.aba; mostrar(); }
 };
 function verSugestao({ dataset: { ver, qual } }) {
-  if (ver === 'raiox') escolherAba(+qual); else mapaEscolhido = qual || mapaEscolhido;
+  if (ver === 'raiox') escolherAba(+qual);
+  else if (ver === 'evolucao') evo.aba = +qual;
+  else if (ver === 'armas') armaVista = qual;
+  else if (ver === 'treino') treinoVisto = qual === 'como' ? { gravar: true } : { gravar: treinoVisto.gravar, modo: qual.split('/')[0], exercicio: qual.split('/')[1] };
+  else { mapaEscolhido = qual || mapaEscolhido; irAosLugares = !!qual; }
   irTela(ver);
 }
-el('agora').onclick = ev => {
+el('agora').onclick = el('perfil').onclick = ev => {
   const b = ev.target.closest('[data-ver]');
   if (b) verSugestao(b);
 };
@@ -463,13 +545,18 @@ el('painel').onclick = ev => {
     focar(`[data-rival="${ctx.rival}"]`);
   }
   else if (b.dataset.parte) { parteAberta = b.dataset.parte; mostrar(); focar(`[data-parte="${parteAberta}"]`); }
+  else if (b.dataset.verArma) verArma(b);
+  else if (b.dataset.copiar) copiar(b);
+  else if (b.dataset.treinoCampo) escolherNoTreino(b.dataset);
+  else if (b.dataset.apagarTreino !== undefined) apagarTreino(b);
   else if (b.dataset.lado) { ladoAbertura = +b.dataset.lado; mostrar(); focar(`[data-lado="${ladoAbertura}"]`); }
   else if (b.dataset.ladoClutch) { ctx.ladoClutch = +b.dataset.ladoClutch; mostrar(); }
   else if (b.dataset.modoUtil) { modoUtil = b.dataset.modoUtil; mostrar(); focar(`[data-modo-util="${modoUtil}"]`); }
   else if (b.dataset.clutch) abrirNoReplay(b.dataset.clutch, +b.dataset.noRound, +b.dataset.noSeg);
+  else if (b.dataset.evo) { evo.aba = +b.dataset.evo; desenharEvolucao(); focar(`[data-evo="${evo.aba}"]`); }
   else if (b.dataset.medida) {
-    for (const x of el('painel').querySelectorAll('[data-medida]')) x.setAttribute('aria-pressed', x === b);
-    for (const g of el('painel').querySelectorAll('[data-grafico]')) g.hidden = g.dataset.grafico !== b.dataset.medida;
+    evo.medida = b.dataset.medida;
+    desenharEvolucao(); focar(`[data-medida="${evo.medida}"]`);
   }
   else if (b.dataset.mapa) { mapaEscolhido = b.dataset.mapa; mostrarMapas(); }
   else if (b.dataset.colega) { if (!comigo.delete(b.dataset.colega)) comigo.add(b.dataset.colega); mostrarMapas(); }
@@ -534,11 +621,51 @@ el('biblioteca').addEventListener('click', async ev => {
     focarNaLista(`[data-filtro="${filtro}"]`);
   }
 });
+// ---- configurações
+
+const camposDePreferencia = [...el('config').querySelectorAll('[data-pref]')];
+function mostrarPreferencias() {
+  const p = estado.preferencias;
+  document.documentElement.dataset.destaque = p.destaque;
+  for (const c of camposDePreferencia) {
+    if (c === document.activeElement) continue;
+    if (c.type === 'checkbox') c.checked = p[c.dataset.pref];
+    else if (c.type === 'radio') c.checked = p.destaque === c.value;
+    else c.value = String(p[c.dataset.pref]);
+  }
+}
+for (const c of camposDePreferencia) c.onchange = async () => {
+  const chave = c.dataset.pref, valor = c.type === 'checkbox' ? c.checked : ['conjunto', 'velocidade'].includes(chave) ? +c.value : c.value;
+  el('config-aviso').textContent = '';
+  try {
+    await mandar('preferencia', { chave, valor });
+    if (chave === 'velocidade') definirVelocidade(valor);
+    if (chave === 'conjunto') { sugeridas = { de: '', dados: null }; esquecerNumeros(); }
+    await atualizar();
+  } catch (erro) { el('config-aviso').textContent = erro.message; }
+};
+let nomesAbertos = false;
+function abrirSecao(qual) {
+  for (const b of el('config-secoes').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.secao === qual);
+  for (const s of el('config').querySelectorAll('[data-de-secao]')) s.hidden = s.dataset.deSecao !== qual;
+  if (qual !== 'nomes' || nomesAbertos) return;
+  nomesAbertos = true;
+  const jogado = estado?.partidas.find(m => m.resumo?.mapa)?.resumo.mapa;
+  montarNomes(el('nomes-mapa'), { inicial: jogado || 'de_mirage', aoMudar: () => {
+    sugeridas = { de: '', dados: null };
+    const c = ctx;  // a partida aberta também passa a usar os lugares novos
+    if (c) ler('partida', { id: c.id }).then(p => { if (p.mortes) c.p.mortes = p.mortes; }).catch(() => {});
+  } })
+    .catch(erro => { nomesAbertos = false; el('nomes-mapa').textContent = erro.message; });
+}
+el('config-secoes').onclick = ev => { const b = ev.target.closest('button'); if (b) abrirSecao(b.dataset.secao); };
+abrirSecao('geral');
 acao('conta-sincronizar', 'click', () => mandar('conta_sincronizar'), 'conta-copia');
 acao('conta-sair', 'click', async () => { el('conta-aviso').textContent = ''; await mandar('conta_sair'); }, 'conta-copia');
 acao('versao-procurar', 'click', () => mandar('atualizacao_procurar'), 'versao-aviso');
 for (const id of ['atualizar', 'versao-atualizar']) el(id).onclick = async () => {
   irTela('config');
+  abrirSecao('versao');
   try { await mandar('atualizar'); await atualizar(); } catch (erro) { el('versao-aviso').className = 'aviso-steam erro'; el('versao-aviso').textContent = erro.message; }
   el('versao-aviso').scrollIntoView?.({ block: 'center' });
 };
@@ -567,5 +694,10 @@ acao('biblioteca-procurar', 'click', procurarDemo, 'biblioteca-aviso');
 
 ligarTermos();
 recolher(false);
-Object.assign(LUGARES, await ler('lugares').catch(() => ({})));
-atualizar();
+await carregarNomes().catch(() => {});
+await atualizar();
+if (estado) {
+  definirVelocidade(estado.preferencias.velocidade);
+  // só se ninguém clicou em nada enquanto carregava
+  if (tela === 'inicio' && estado.preferencias.tela !== 'inicio') irTela(estado.preferencias.tela);
+}

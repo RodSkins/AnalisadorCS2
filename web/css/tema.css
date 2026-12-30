@@ -34,3 +34,8 @@
   --raio-p: 10px;
   --lateral: 236px;
 }
+
+/* cor de destaque escolhida em Configurações; o padrão é o laranja de cima */
+:root[data-destaque=roxo] { --destaque: #c4a7ff; --destaque-fundo: #2f2a42; --destaque-texto: #120d1c; }
+:root[data-destaque=rosa] { --destaque: #f79be0; --destaque-fundo: #3a2737; --destaque-texto: #1b0d18; }
+:root[data-destaque=ciano] { --destaque: #62dff0; --destaque-fundo: #1c3640; --destaque-texto: #08171a; }
