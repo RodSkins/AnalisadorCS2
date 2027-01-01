@@ -210,24 +210,27 @@ def como_jogar(lado):
             3: "Segure de outro ângulo, com um companheiro que possa vingar."}.get(lado, "Só dispute ali depois de uma flash e com um companheiro perto, que possa vingar.")
 
 
-def _lugares(partidas, mapa):
-    """Kills e mortes em cada lugar do mapa, do pior para o melhor, e de onde vieram os tiros."""
+def _lugares(duelos, mapa):
+    """Kills e mortes por lado e lugar em que o jogador estava, do pior para o melhor, e onde estava o adversário.
+    `duelos`: os de `duelos_no_mapa`."""
     por = {}
-    for x in partidas:
-        for d in x["duelos"]:
-            if d["lugar"]:
-                por.setdefault(d["lugar"], []).append(d)
+    for d in duelos:
+        if d["lugar"] and d["lado"] in LADOS:
+            por.setdefault((d["lado"], d["lugar"]), []).append(d)
     kills, mortes = ({o: sum(d["matou"] == v for d in l) for o, l in por.items()} for v in (True, False))
     ruins = piores(kills, mortes)
     resto = sorted((o for o in por if o not in ruins), key=lambda o: (kills[o] - mortes[o], len(por[o])), reverse=True)
+
+    def rivais(lista, aqui):  # [onde o adversário estava, quantas vezes, é o mesmo lugar do jogador]
+        return [[lugar(o, mapa), q, o == aqui] for o, q in Counter(d["lugar_rival"] for d in lista if d["lugar_rival"]).most_common(3)]
+
     saida = []
     for o in [*ruins, *resto]:
         caiu = [d for d in por[o] if not d["matou"]]
-        de = Counter(d["lugar_rival"] for d in caiu if d["lugar_rival"]).most_common(1)
-        saida.append({"nome": lugar(o, mapa), "kills": kills[o], "mortes": mortes[o], "ruim": o in ruins, "bom": kills[o] >= 3 and kills[o] > mortes[o],
-                      "lados": [[sum(d["matou"] == v for d in por[o] if d["lado"] == l) for v in (True, False)] for l in LADOS],
-                      "tiro": [lugar(de[0][0], mapa), de[0][1], de[0][0] == o] if de and de[0][1] >= 2 else None,
-                      "primeiras": sum(d["abertura"] for d in caiu), "fazer": como_jogar(lado_das_mortes(caiu)) if o in ruins else ""})
+        saida.append({"lado": o[0], "nome": lugar(o[1], mapa), "kills": kills[o], "mortes": mortes[o], "ruim": o in ruins, "bom": kills[o] >= 3 and kills[o] >= 1.5 * mortes[o],
+                      "tiros": rivais(caiu, o[1]), "alvos": rivais([d for d in por[o] if d["matou"]], o[1]),
+                      "primeiras": sum(d["abertura"] for d in caiu), "fazer": como_jogar(o[0]) if o in ruins else "",
+                      "rever": [[d["demo"], d["round"], d["seg"], lugar(d["lugar_rival"], mapa) if d["lugar_rival"] else "", d["data"]] for d in caiu[:6]]})
     return saida
 
 
@@ -330,12 +333,13 @@ def _plano(jogadores, historicos, mapa):
     return plano
 
 
-def preparo(pastas, mapa, sids):
-    """Dicas de cada jogador no mapa e o plano do grupo; `sids` começa pelo dono do aplicativo."""
+def preparo(analises, mapa, sids):
+    """Dicas de cada jogador no mapa e o plano do grupo; `analises` vem de `Tarefas.analises` e `sids` começa pelo dono do aplicativo."""
+    pastas = [pasta for _, _, pasta in analises]
     historicos = [_partidas(pastas, s) for s in sids]
     dados = [(s, h) for s, h in zip(sids, historicos) if h]
     jogadores = [_jogador(h, mapa, s, h[0]["nome"]) for s, h in dados]
     if dados and dados[0][0] == sids[0]:  # o detalhe por lugar é só do dono do aplicativo
-        jogadores[0]["lugares"] = _lugares([x for x in dados[0][1] if x["mapa"] == mapa], mapa)
+        jogadores[0]["lugares"] = _lugares(duelos_no_mapa(analises, sids[0], mapa), mapa)
     return {"mapa": mapa, "gerais": [[re.sub(r"\{(\w+)\}", lambda o: lugar(o[1], mapa), x) for x in textos] for textos in GERAIS.get(mapa, ([], []))], "jogadores": jogadores,
             "plano": _plano(jogadores, [h for _, h in dados], mapa) if len(jogadores) > 1 else []}

@@ -5,7 +5,7 @@ Para mexer no design pelo navegador: `py -3.13 -m motor.servidor` e abra http://
 import gzip, json, re, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
-from motor import RAIZ, armas, atualizacao, clutches, conta, detalhes, dicas, historico, lugares, mapas, meta, perfil, raiox, sugestoes
+from motor import RAIZ, armas, atualizacao, balanco, clutches, conta, csutil, detalhes, dicas, granadas, historico, lugares, mapas, meta, perfil, pontos, raiox, sugestoes
 from motor.tarefas import Tarefas
 
 WEB = RAIZ / "web"
@@ -118,11 +118,17 @@ class Pedido(BaseHTTPRequestHandler):
             return self.responder(dicas.mapas_e_colegas(self.tarefas.prontas(), self.tarefas.jogador(), perfil.amigos(self.tarefas.jogador())))
         if rota == "preparo":
             sids = [s for s in (self.tarefas.jogador(), *args.get("colegas", "").split(",")[:4]) if s]
-            return self.responder(dicas.preparo(self.tarefas.prontas(), args.get("mapa", ""), list(dict.fromkeys(sids))))
+            return self.responder(dicas.preparo(self.tarefas.analises(), args.get("mapa", ""), list(dict.fromkeys(sids))))
         if rota == "duelos":
             return self.responder(dicas.duelos_no_mapa(self.tarefas.analises(), args.get("jogador"), args.get("mapa")))
         if rota == "lugares":
             return self.responder(lugares.todos())
+        if rota == "granadas":
+            mapa = args.get("mapa", "")
+            if mapa not in granadas.guia():
+                raise Recusado(404, "Ainda não há smokes conhecidas deste mapa.")
+            csutil.pedir(mapa, pontos._da_partida.cache_clear)
+            return self.responder(granadas.no_mapa(self.tarefas.analises(), self.tarefas.jogador(), mapa))
         if rota in ("posicoes", "chao"):
             mapa = args.get("mapa", "")
             if mapa not in lugares.POSICOES:
@@ -137,6 +143,9 @@ class Pedido(BaseHTTPRequestHandler):
                                    "pausa": raiox.pausa(analises, jogador)})
         if rota == "raiox":
             return self.responder(raiox.resumo(self.tarefas.analises(), self.tarefas.jogador(), args.get("escopo", "")))
+        if rota == "balanco":
+            sel = set(args.get("ids", "").split("|"))
+            return self.responder(balanco.do_conjunto([a for a in self.tarefas.analises() if a[0] in sel], self.tarefas.jogador()))
         if rota == "clutches":
             if "id" in args:
                 return self.responder(clutches.de_todos(self.partida(args)[2]))
@@ -150,7 +159,11 @@ class Pedido(BaseHTTPRequestHandler):
             return self.responder({"jogador": jogador, **armas.montar(self.tarefas.analises(), jogador),
                                    "carreira": (perfil.carreira(jogador) or {}).get("armas", {}), "treino": perfil.tiros_treinados(jogador)})
         if rota == "detalhes":
-            return self.responder(detalhes.montar(self.partida(args)[2]))
+            pasta = self.partida(args)[2]
+            if (mapa := granadas.mapa_de(pasta)) in granadas.guia():
+                csutil.pedir(mapa, pontos._da_partida.cache_clear)
+            return self.responder({**detalhes.montar(pasta), "granadas": granadas.de_todos(pasta),
+                                   "balanco": balanco.da_partida(pasta, self.tarefas.analises(), self.tarefas.jogador())})
         if rota == "treino":
             jogador = self.tarefas.jogador()
             return self.responder({**perfil.treino(jogador), "csgo": str(self.tarefas.pasta)} if jogador else {})
@@ -246,6 +259,11 @@ class Pedido(BaseHTTPRequestHandler):
             lugares.restaurar(str(corpo.get("mapa")))
         elif rota == "ler_todas":
             t.enfileirar(t.demos())
+        elif rota == "gravacao_automatica" and isinstance(corpo.get("valor"), bool):
+            try:
+                t.gravar_sozinho(corpo["valor"])
+            except (OSError, ValueError) as erro:
+                raise Recusado(400, str(erro))
         elif rota == "steam":
             t.buscar_na_steam()
         elif rota == "steam_ao_abrir":

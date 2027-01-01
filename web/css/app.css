@@ -198,7 +198,7 @@ summary { cursor: pointer; } summary:hover { color: var(--texto-forte); }
 .ponto.comeco span { left: 0; transform: none; } .ponto.fim span { left: auto; right: 0; transform: none; } .ponto:is(:hover, :focus-visible) { z-index: 4; } .ponto:is(:hover, :focus-visible) span { opacity: 1; } .ponto:is(:hover, :focus-visible) em { opacity: 0; }
 
 /* ---- treino: faltou, chegou ou passou */
-.chegada { margin: 14px 0; } .chegada .entre small { color: var(--texto-2); } .chegada .partes { display: flex; gap: 2px; height: 32px; margin-top: 6px; border-radius: 8px; overflow: hidden; }
+.chegada { margin: 14px 0; } .chegada .entre small { color: var(--texto-2); } .chegada .partes { display: flex; gap: 2px; height: 32px; margin-top: 6px; border-radius: 8px; overflow: hidden; } .chegada .sobrou { background: var(--borda); color: var(--texto); }
 .chegada i { display: grid; place-items: center; min-width: 0; overflow: hidden; font: 600 15px var(--num); color: #111; }
 .falta { background: var(--adversario); } .certo { background: var(--bom); } .passa { background: var(--destaque); }
 .chaves { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--texto-2); font-size: 14px; } .chaves span::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 3px; background: var(--c); vertical-align: -1px; }
@@ -227,7 +227,7 @@ summary { cursor: pointer; } summary:hover { color: var(--texto-forte); }
 .lista-treinos .confirma { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; } .lista-treinos .confirma p { flex: 1 1 260px; margin: 0; }
 @media (max-width: 1150px) { .colunas.soltas { columns: 1; } .lista-treinos li { grid-template-columns: repeat(3, minmax(0, 1fr)); } .lista-treinos li > div:first-child, .lista-treinos :is(.o-que, .fazer) { grid-column: 1 / -1; } .lista-treinos .fazer { justify-content: flex-start; } }
 
-.gravar { background: var(--painel); padding: 18px 22px; } .gravar ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px 24px; margin: 0 0 12px; padding-left: 22px; } .gravar .nota:last-child { margin-bottom: 0; }
+.gravar { background: var(--painel); padding: 18px 22px; } .gravar ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px 24px; margin: 0 0 12px; padding-left: 22px; } .gravar .nota:last-child { margin-bottom: 0; } .gravar ol.passos-gravar { display: block; margin: 12px 0; } .passos-gravar li { margin: 6px 0; }
 .comando { display: flex; gap: 8px; margin-top: 4px; } .comando code { flex: 1; min-width: 0; margin: 0; } .comando button { flex: none; min-width: 104px; }
 .rajada-e-nota { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; } .rajada-e-nota > div { flex: 1 1 180px; }
 .rajada { flex: none; max-width: 100%; overflow: visible; } .rajada .boneco { fill: var(--trilho); } .rajada polyline { fill: none; stroke: var(--texto-2); stroke-width: 1.5; opacity: .6; } .rajada text { fill: var(--texto-forte); font: 600 14px var(--num); paint-order: stroke; stroke: var(--painel); stroke-width: 3px; }
@@ -511,8 +511,10 @@ main:has(> .replay) .capa :is(h1, .placar) { font-size: 20px; white-space: nowra
 .ponto-jogo > summary b { font: 600 18px var(--num); } .ponto-jogo > summary em { padding: 2px 10px; border-radius: 99px; background: var(--painel-2); color: var(--texto-2); font: 600 13px/1.7 var(--fonte); text-align: center; white-space: nowrap; }
 .ponto-jogo > summary em.ruim { color: var(--ruim); } .ponto-jogo > summary em.olho { color: var(--medio); } .ponto-jogo > summary em.bom { color: var(--bom); } .ponto-jogo[open] > summary span { color: var(--texto-forte); font-weight: 600; } .ponto-jogo > .dentro { padding: 0 0 18px; } .ponto-jogo small { color: var(--texto-2); }
 /* lugares do mapa, na tela Mapas */
-.lugar-mapa { border-top: 1px solid var(--borda); } .lugar-mapa > summary { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(60px, 2fr) 170px; gap: 14px; align-items: center; min-height: 48px; padding: 6px 0; list-style: none; cursor: pointer; } .lugar-mapa > summary::-webkit-details-marker { display: none; }
-.lugar-mapa .divisao { gap: 0; background: var(--ruim); } .lugar-mapa .divisao i { background: var(--bom); } .lugar-mapa > summary b { font-weight: 600; text-align: right; } .lugar-mapa > .dentro { padding: 0 0 14px; } .lugar-mapa ul { margin: 6px 0 0; padding-left: 20px; }
+.lugar-mapa { border-top: 1px solid var(--borda); } .lugar-mapa > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; align-items: baseline; min-height: 48px; padding: 10px 0; list-style: none; cursor: pointer; } .lugar-mapa > summary::-webkit-details-marker { display: none; }
+.lugar-mapa .onde { color: var(--texto-2); } .lugar-mapa .onde b { color: var(--texto); font-size: 16px; } .lugar-mapa .conta { font-weight: 600; white-space: nowrap; } .lugar-mapa > summary :is(.divisao, small) { grid-column: 1 / -1; } .lugar-mapa > summary small { font-size: 14px; color: var(--texto-2); }
+.lugar-mapa .divisao { gap: 0; height: 5px; background: var(--ruim); } .lugar-mapa .divisao i { background: var(--bom); } .lugar-mapa > .dentro { padding: 0 0 14px; } .lugar-mapa ul { margin: 6px 0 0; padding-left: 20px; }
+.rever-lugar { display: flex; flex-wrap: wrap; gap: 8px; } .rever-lugar button { text-align: left; } .rever-lugar small { display: block; color: var(--texto-2); } #lugares-do-mapa h4 { margin: 16px 0 6px; } #lugares-do-mapa h4.perde { color: var(--ruim); } #lugares-do-mapa h4.ganha { color: var(--bom); }
 #lugares-do-mapa { margin-bottom: 20px; scroll-margin-top: 12px; } #lugares-do-mapa h3 { margin: 16px 0 6px; } .ponto-jogo .escolha-mapa { margin: 12px 0 0; }
 /* configurações: seções e o minimapa com os nomes */
 #config .campo.curto { max-width: 320px; } #config .cx > .opcao { margin-top: 14px; }
@@ -528,3 +530,26 @@ main:has(> .replay) .capa :is(h1, .placar) { font-size: 20px; white-space: nowra
 .apagados { align-items: center; margin-top: 10px; }
 .painel-desenho { position: sticky; top: 0; z-index: 4; margin: 14px 0; padding: 14px 16px; background: var(--painel-2); border: 1px solid var(--destaque); border-radius: var(--raio-p); } .painel-desenho h4 { margin: 0 0 4px; } .painel-desenho .nota { margin: 6px 0; }
 .opcoes-desenho { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; } .opcoes-desenho .campo { flex: 1 1 180px; max-width: 280px; } .opcoes-desenho .escolha { margin: 0; } .painel-desenho .botoes { margin-top: 10px; }
+
+/* tela Mapas: suas granadas, recolhidas numa linha */
+.suas-granadas { margin: 0 0 16px; border: 1px solid var(--borda); border-radius: var(--raio-p); } .suas-granadas > summary { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; min-height: 48px; padding: 8px 16px; list-style: none; } .suas-granadas > summary::-webkit-details-marker { display: none; }
+.suas-granadas > summary::before { content: "▸"; color: var(--texto-2); } .suas-granadas[open] > summary::before { content: "▾"; } .suas-granadas > summary > b { font-weight: 600; } .suas-granadas > summary > span { flex: 1 1 200px; color: var(--texto-2); font-size: 15px; } .suas-granadas em { color: var(--texto-2); font-style: normal; font-size: 15px; } .suas-granadas em b { color: var(--texto-forte); font: 600 16px var(--num); }
+.suas-granadas > .dentro { padding: 4px 16px 12px; border-top: 1px solid var(--borda); } .suas-granadas h3 { margin: 12px 0 4px; font-size: 15px; } .suas-granadas small { color: var(--texto-2); font-size: 13px; font-weight: 400; } .suas-granadas p { margin: 6px 0 0; font-size: 15px; } .suas-granadas p a { color: var(--destaque); }
+.minhas-smokes { margin: 0; padding: 0; list-style: none; } .minhas-smokes a { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 36px; padding: 4px 8px; border-radius: 6px; color: var(--texto); font-size: 15px; text-decoration: none; } .minhas-smokes a:is(:hover, :focus-visible) { background: var(--painel-2); color: var(--texto-forte); }
+.minhas-smokes i { font: 600 13px var(--num); } .minhas-smokes b { font-weight: 600; text-align: right; } .minhas-smokes b.bom { color: var(--bom); } .minhas-smokes b.medio { color: var(--medio); }
+.granadas-partida .legenda { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 8px 0; } .granadas-partida .legenda i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; background: var(--texto-2); }
+/* aba Utilitárias: cada granada da partida */
+.granadas-partida h2 { margin: 0; } .granadas-partida h3 { margin: 14px 0 8px; } .uma-a-uma { display: flex; flex-wrap: wrap; gap: 6px; }
+.uma-a-uma button { min-height: 36px; padding: 4px 12px; border: 1px solid var(--borda); border-left: 4px solid var(--texto-2); border-radius: 8px; background: var(--painel-2); color: var(--texto); } .uma-a-uma button:hover:not(:disabled) { border-color: var(--destaque); } .uma-a-uma small { margin-right: 6px; color: var(--texto-2); }
+.uma-a-uma .bom { border-left-color: var(--bom); } .uma-a-uma .medio { border-left-color: var(--medio); } .uma-a-uma .ruim { border-left-color: var(--ruim); }
+.granadas-partida .legenda i.bom { background: var(--bom); } .granadas-partida .legenda i.medio { background: var(--medio); } .granadas-partida .legenda i.ruim { background: var(--ruim); }
+
+/* as granadas em três linhas: bom, melhorar e treinar */
+.balanco h2 { margin: 0; } .linha-balanco { --tom: var(--texto-2); display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; align-items: start; padding: 12px 0 12px 14px; margin-top: 10px; border-left: 4px solid var(--tom); border-radius: 4px; background: var(--painel-2); }
+.linha-balanco.bom { --tom: var(--bom); } .linha-balanco.ruim { --tom: var(--ruim); } .linha-balanco.treino { --tom: var(--destaque); }
+.linha-balanco > b { color: var(--tom); font-weight: 600; } .linha-balanco p { margin: 0; padding-right: 14px; } .linha-balanco strong { display: block; font-weight: 600; } .linha-balanco small { display: block; margin-top: 2px; color: var(--texto-2); font-size: 14px; } .linha-balanco small b { color: var(--texto); }
+.balanco .mais { margin: 16px 0 0; } .balanco td small { display: block; color: var(--texto-2); }
+@media (max-width: 600px) { .linha-balanco { grid-template-columns: 1fr; gap: 2px; } }
+/* um cartão só para as mortes com granadas na mão */
+.rounds-lance { display: flex; flex-wrap: wrap; gap: 8px; } .rounds-lance button { display: grid; min-height: 44px; padding: 4px 12px; line-height: 1.3; } .rounds-lance small { color: var(--texto-2); font-size: 13px; }
+.meus-clutches { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; }

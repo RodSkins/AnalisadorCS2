@@ -1,0 +1,104 @@
+{
+ "de_mirage": [
+  {"id": "mirage-1", "tipo": "smoke", "lado": 2, "nome": "{SnipersNest}", "de": [1422.95, -55.97, -167.97], "para": [-1190, -586, null]},
+  {"id": "mirage-2", "tipo": "smoke", "lado": 2, "nome": "{Connector}", "de": [1422.8, 36.44, -167.97], "para": [-621, -897, -245.97]},
+  {"id": "mirage-3", "tipo": "smoke", "lado": 2, "nome": "{Catwalk}", "de": [-160.03, 887.95, -135.33], "para": [-1219, 231, -167.08]},
+  {"id": "mirage-4", "tipo": "smoke", "lado": 2, "nome": "{CTSpawn}", "de": [1104.12, -989.42, -255.98], "para": [-881, -2456, -108.84]},
+  {"id": "mirage-5", "tipo": "smoke", "lado": 2, "nome": "{Stairs}", "de": [907.43, -1036.03, -251.97], "para": [-520, -1591, -37.97]},
+  {"id": "mirage-6", "tipo": "smoke", "lado": 2, "nome": "{Jungle}", "de": [1092.04, -1012.0, -257.44], "para": [-812, -1647, 18.03]},
+  {"id": "mirage-7", "tipo": "smoke", "lado": 2, "nome": "topo da {Connector}", "de": [1239.96, -1159.48, -246.55], "para": [-612, -1369, -165.97]},
+  {"id": "mirage-8", "tipo": "smoke", "lado": 2, "nome": "janela do {Shop}", "de": [-160.03, 887.97, -135.33], "para": [-1917, -293, -165.97]},
+  {"id": "mirage-9", "tipo": "smoke", "lado": 2, "nome": "porta do {Shop}", "de": [-160.03, 887.97, -135.33], "para": [-2376, -296, -165.97]},
+  {"id": "mirage-10", "tipo": "smoke", "lado": 2, "nome": "topo do meio", "de": [1422.97, 36.47, -167.97], "para": [35, -482, -184.16]},
+  {"id": "mirage-12", "tipo": "smoke", "lado": 3, "nome": "{TRamp}", "de": [-879.94, -2264.02, -171.08], "para": [374, -1517, -204.02]},
+  {"id": "mirage-13", "tipo": "smoke", "lado": 3, "nome": "{Apartments}", "de": [-2415.97, -115.76, -161.77], "para": [-1748, 784, -45.97]},
+  {"id": "mirage-14", "tipo": "smoke", "lado": 3, "nome": "{TRamp}, da {CTSpawn}", "de": [-2031.97, -1766.49, -300.43], "para": [476, -1532, -255.14]},
+  {"id": "mirage-15", "tipo": "smoke", "lado": 3, "nome": "{Apartments}, do {BombsiteB}", "de": [-2312.99, 503.27, -167.97], "para": [-1476, 749, -45.97]},
+  {"id": "mirage-16", "tipo": "smoke", "lado": 3, "nome": "{PalaceInterior}", "de": [-242.12, -1919.19, -168.29], "para": [39, -2382, -37.97]},
+  {"id": "mirage-17", "tipo": "smoke", "lado": 2, "nome": "{Stairs}, da {PalaceAlley}", "de": [814.94, -1548.97, -108.97], "para": [-501, -1578, -37.97]}
+ ],
+ "de_inferno": [
+  {"id": "inferno-1", "tipo": "smoke", "lado": 2, "nome": "{Coffins}", "de": [368.88, 1664.04, 134.03], "para": [546, 3127, 210.51]},
+  {"id": "inferno-2", "tipo": "smoke", "lado": 2, "nome": "{CTSpawn}, da {Banana}", "de": [120.59, 1593.89, 107.25], "para": [1009, 2637, 244.38]},
+  {"id": "inferno-3", "tipo": "smoke", "lado": 2, "nome": "moto", "de": [328.84, 475.06, 92.03], "para": [2284, 845, 151.9]},
+  {"id": "inferno-4", "tipo": "smoke", "lado": 2, "nome": "{Arch}", "de": [91.47, -195.21, 51.68], "para": [1840, 1363, 162.03]},
+  {"id": "inferno-5", "tipo": "smoke", "lado": 2, "nome": "lado esquerdo do topo do meio", "de": [729.1, 243.15, 91.84], "para": [1494, 1064, 159.51]},
+  {"id": "inferno-6", "tipo": "smoke", "lado": 2, "nome": "longo do A", "de": [-858.97, 450.64, -26.1], "para": [1410, 661, 125.74]},
+  {"id": "inferno-7", "tipo": "smoke", "lado": 2, "nome": "curto do A", "de": [-850.95, 787.97, -23.65], "para": [1456, 401, 130.93]},
+  {"id": "inferno-8", "tipo": "smoke", "lado": 2, "nome": "cemitério", "de": [91.47, -195.21, 51.68], "para": [2304, 101, 118.35]},
+  {"id": "inferno-12", "tipo": "smoke", "lado": 3, "nome": "{Banana}", "de": [2035.97, 1914.97, 140.23], "para": [374, 1777, -4908.36]},
+  {"id": "inferno-13", "tipo": "smoke", "lado": 3, "nome": "{Banana}, da mureta", "de": [2538.16, 2468.31, 126.41], "para": [368, 1787, 130.06]},
+  {"id": "inferno-14", "tipo": "smoke", "lado": 3, "nome": "{Middle}", "de": [2154.05, 1914.96, 140.84], "para": [334, 552, 85.22]}
+ ],
+ "de_dust2": [
+  {"id": "dust2-1", "tipo": "smoke", "lado": 2, "nome": "xbox", "de": [-403.82, -1051.97, 105.38], "para": [-287, 1428, -26.09]},
+  {"id": "dust2-2", "tipo": "smoke", "lado": 2, "nome": "{MidDoors}", "de": [-450.62, -660.03, 116.85], "para": [-462, 1651, -124.17]},
+  {"id": "dust2-3", "tipo": "smoke", "lado": 2, "nome": "{BDoors}", "de": [-1508.21, -107.97, 8.03], "para": [-1208, 2279, 6.35]},
+  {"id": "dust2-4", "tipo": "smoke", "lado": 2, "nome": "janela do B", "de": [-1332.03, 491.97, 8.03], "para": [-1192, 2698, 85.27]},
+  {"id": "dust2-5", "tipo": "smoke", "lado": 2, "nome": "travessia do A", "de": [902.77, 1070.94, 1.04], "para": [1098, 2177, 5.19]},
+  {"id": "dust2-6", "tipo": "smoke", "lado": 2, "nome": "{CTSpawn}, do xbox", "de": [189.97, 1334.03, 1.08], "para": [667, 2180, -86.77]},
+  {"id": "dust2-7", "tipo": "smoke", "lado": 2, "nome": "meio, do lado CT", "de": [-149.03, 1176.58, -0.55], "para": [-374, 1459, -124.26]},
+  {"id": "dust2-8", "tipo": "smoke", "lado": 2, "nome": "canto do {LongA}", "de": [7.48, -660.03, 6.76], "para": [1292, 1120, -1.88]},
+  {"id": "dust2-13", "tipo": "smoke", "lado": 3, "nome": "{UpperTunnel}", "de": [-1122.03, 2691.8, 88.08], "para": [-2000, 1467, 32.32]},
+  {"id": "dust2-14", "tipo": "smoke", "lado": 3, "nome": "{LongDoors}", "de": [769.75, 2379.94, -35.55], "para": [707, 725, 78.03]},
+  {"id": "dust2-16", "tipo": "smoke", "lado": 2, "nome": "{CTSpawn}, do {Middle}", "de": [-275.03, 1345.37, -122.77], "para": [-150, 2207, -53.94]}
+ ],
+ "de_nuke": [
+  {"id": "nuke-1", "tipo": "smoke", "lado": 2, "nome": "parede de fora, 1ª (perto da {Mini})", "de": [-1351.9, -1049.68, -415.97], "para": [939, -1870, -413.97]},
+  {"id": "nuke-2", "tipo": "smoke", "lado": 2, "nome": "parede de fora, 2ª (fundo da {Garage})", "de": [-1351.9, -1049.68, -415.97], "para": [1135, -2055, -413.97]},
+  {"id": "nuke-3", "tipo": "smoke", "lado": 2, "nome": "{Garage}", "de": [-916.44, -1142.97, -415.97], "para": [1371, -1931, -413.97]},
+  {"id": "nuke-4", "tipo": "smoke", "lado": 2, "nome": "unbreakable", "de": [-8.72, -2006.3, -415.97], "para": [1139, -1554, -413.97]},
+  {"id": "nuke-5", "tipo": "smoke", "lado": 2, "nome": "porta do A", "de": [-891.97, -927.03, -415.97], "para": [379, -1289, -413.97]},
+  {"id": "nuke-10", "tipo": "smoke", "lado": 2, "nome": "porta principal, da {TSpawn}", "de": [-1754.5, -1245.05, -407.97], "para": [843, -1685, -237.97]},
+  {"id": "nuke-11", "tipo": "smoke", "lado": 2, "nome": "entrada da {Ramp}", "de": [251.97, -463.97, -415.97], "para": [423, 27, -413.97]}
+ ],
+ "de_ancient": [
+  {"id": "ancient-1", "tipo": "smoke", "lado": 2, "nome": "{TopofMid}", "de": [-391.97, -2102.6, -153.66], "para": [-525, 208, 162.21]},
+  {"id": "ancient-2", "tipo": "smoke", "lado": 2, "nome": "{SideHall}, do meio", "de": [-391.97, -2102.6, -153.66], "para": [-890, -191, 82.74]},
+  {"id": "ancient-3", "tipo": "smoke", "lado": 2, "nome": "{SideHall}, do A", "de": [-1933.36, -862.03, -0.13], "para": [-1286, 352, 89.56]},
+  {"id": "ancient-4", "tipo": "smoke", "lado": 2, "nome": "{CTSpawn}", "de": [-2143.94, -1003.96, -2.76], "para": [-1135, 1109, 55.24]},
+  {"id": "ancient-5", "tipo": "smoke", "lado": 2, "nome": "templo", "de": [-1774.26, -1237.56, -29.95], "para": [-1599, 1130, 54.03]},
+  {"id": "ancient-6", "tipo": "smoke", "lado": 2, "nome": "lado esquerdo do B", "de": [1255.97, -1483.97, 28.72], "para": [684, 526, 125.81]},
+  {"id": "ancient-7", "tipo": "smoke", "lado": 2, "nome": "lado direito do B", "de": [1255.97, -1483.97, 28.72], "para": [1153, 302, 122.74]},
+  {"id": "ancient-8", "tipo": "smoke", "lado": 2, "nome": "caverna do B", "de": [1255.97, -1479.97, 30.01], "para": [543, 158, 154.65]},
+  {"id": "ancient-11", "tipo": "smoke", "lado": 3, "nome": "{Ramp}", "de": [575.99, 782.03, 115.27], "para": [1301, -508, 37.24]},
+  {"id": "ancient-12", "tipo": "smoke", "lado": 3, "nome": "{Ramp}, para retomar o B", "de": [1004.03, 970.97, 100.99], "para": [1235, -233, 111.97]},
+  {"id": "ancient-13", "tipo": "smoke", "lado": 3, "nome": "entrada do A, para retomar", "de": [-66.03, 1771.97, 37.47], "para": [-2046, 358, 80.03]},
+  {"id": "ancient-14", "tipo": "smoke", "lado": 3, "nome": "cotovelo do meio", "de": [-512.0, 1696.0, 26.84], "para": [-1080, -871, 66.28]}
+ ],
+ "de_anubis": [
+  {"id": "anubis-1", "tipo": "smoke", "lado": 2, "nome": "{Heaven}", "de": [1149.97, 610.03, -188.83], "para": [1019, 2266, -37.97]},
+  {"id": "anubis-2", "tipo": "smoke", "lado": 2, "nome": "janela do meio", "de": [699.97, -1243.94, 2.03], "para": [293, 448, -31.96]},
+  {"id": "anubis-4", "tipo": "smoke", "lado": 2, "nome": "câmera", "de": [365.97, 424.03, -13.97], "para": [486, 1250, -29.97]},
+  {"id": "anubis-5", "tipo": "smoke", "lado": 2, "nome": "lado esquerdo do B", "de": [-938.36, -1363.4, 66.03], "para": [-1235, 787, 2.03]},
+  {"id": "anubis-6", "tipo": "smoke", "lado": 2, "nome": "templo", "de": [-730.01, 148.5, -95.97], "para": [-887, 1061, 37.03]},
+  {"id": "anubis-8", "tipo": "smoke", "lado": 3, "nome": "{TStairs}", "de": [-607.97, 2270.9, 24.03], "para": [712, 76, -149.97]},
+  {"id": "anubis-9", "tipo": "smoke", "lado": 3, "nome": "{Middle}", "de": [-443.13, 2310.14, 24.03], "para": [-95, 12, 2.2]},
+  {"id": "anubis-10", "tipo": "smoke", "lado": 3, "nome": "A Main", "de": [-890.44, 2157.36, 16.06], "para": [-632, 1726, 194.03]},
+  {"id": "anubis-11", "tipo": "smoke", "lado": 2, "nome": "{CTSpawn}, do {OutsideLong}", "de": [-1267.95, -314.03, 5.7], "para": [-1202, 762, -1.97]},
+  {"id": "anubis-12", "tipo": "smoke", "lado": 2, "nome": "{Connector}", "de": [-296.98, -1723.97, 2.03], "para": [-416, 186, -117.97]}
+ ],
+ "de_cache": [
+  {"id": "cache-1", "tipo": "smoke", "lado": 2, "nome": "travessia do A", "de": [1315.94, 1587.95, 1704.03], "para": [-126, 1362, 1686.03]},
+  {"id": "cache-2", "tipo": "smoke", "lado": 2, "nome": "{Connector}", "de": [1793.97, 833.92, 1612.03], "para": [-408, 21, 1666.03]},
+  {"id": "cache-3", "tipo": "smoke", "lado": 2, "nome": "caixa branca do meio", "de": [1736.25, 208.07, 1612.03], "para": [359, 320, 1611.84]},
+  {"id": "cache-4", "tipo": "smoke", "lado": 2, "nome": "{TreeRoom}", "de": [691.09, -1449.97, 1613.03], "para": [-664, -873, 1615.94]},
+  {"id": "cache-5", "tipo": "smoke", "lado": 2, "nome": "{Heaven}", "de": [580.03, -1449.96, 1613.03], "para": [-309, -717, 1797.03]},
+  {"id": "cache-6", "tipo": "smoke", "lado": 3, "nome": "{BMain}", "de": [-286.67, -719.64, 1796.03], "para": [436, -841, 1611.03]},
+  {"id": "cache-7", "tipo": "smoke", "lado": 3, "nome": "{AMain}", "de": [-916.03, 1093.05, 1691.35], "para": [581, 1706, 1702.03]}
+ ],
+ "de_overpass": [
+  {"id": "overpass-1", "tipo": "smoke", "lado": 2, "nome": "céu do B", "de": [-1559.97, -729.45, 58.26], "para": [-1773, 610, 262.03]},
+  {"id": "overpass-2", "tipo": "smoke", "lado": 2, "nome": "{Bridge}", "de": [-418.03, -2395.46, 156.03], "para": [-1278, -231, 108.05]},
+  {"id": "overpass-3", "tipo": "smoke", "lado": 2, "nome": "banco", "de": [-2533.79, -1457.29, 439.13], "para": [-2420, 1163, 486.03]},
+  {"id": "overpass-4", "tipo": "smoke", "lado": 2, "nome": "lixeira do A", "de": [-2351.94, -735.34, 439.53], "para": [-1997, 887, 486.03]},
+  {"id": "overpass-5", "tipo": "smoke", "lado": 3, "nome": "monster", "de": [-2116.49, 993.12, 484.03], "para": [-486, -624, 13.87]},
+  {"id": "overpass-6", "tipo": "smoke", "lado": 3, "nome": "rampa TR", "de": [-2379.78, 140.79, 444.08], "para": [-1938, -2269, 433.95]}
+ ],
+ "de_train": [
+  {"id": "train-1", "tipo": "smoke", "lado": 2, "nome": "{Ivy}", "de": [-1499.03, 1479.97, -170.97], "para": [783, 164, -209.97]},
+  {"id": "train-2", "tipo": "smoke", "lado": 2, "nome": "{BombsiteA}", "de": [-798.97, 1260.49, -215.97], "para": [264, 457, -211.97]},
+  {"id": "train-3", "tipo": "smoke", "lado": 2, "nome": "{LongDog}", "de": [-362.03, 1384.03, -160.97], "para": [-444, -429, -212.97]},
+  {"id": "train-4", "tipo": "smoke", "lado": 2, "nome": "{Connector}", "de": [-427.97, 1777.94, -209.97], "para": [159, -240, -211.97]}
+ ]
+}

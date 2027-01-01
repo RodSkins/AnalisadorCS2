@@ -1,8 +1,9 @@
 // Tela Raio-X: o que custa duelos, granadas e dinheiro, e o que treinar. Os números vêm prontos de motor/raiox.py.
 import { cor, dataHora, esc, lugar, nomeMapa, qtd, relogio } from './util.js';
-import { cabecalho, cartoes, explica, faixa, linhaDoTempo, medidor, premier, tabela, variacao } from './blocos.js';
+import { cabecalho, cartoes, explica, faixa, linhaDoTempo, medidor, premier, recolhido, tabela, variacao } from './blocos.js';
 import { guardarMedidas, medida as grande, nota as avaliar, rotulo, selo } from './termos.js';
 import { silhueta } from './armas.js';
+import { balancoDeGranadas } from './granadas.js';
 import { imagemDoMapa, projetar, TAMANHO } from './radar.js';
 import { n } from './util.js';
 
@@ -23,13 +24,16 @@ const POUCO = 'Ainda há poucos lances medidos para uma conclusão.';
 const ver = (r, x, round, seg) => `<button data-abrir="${esc(r.sel[x.partida].id)}" data-round-de="${round}" data-seg-de="${seg}" title="Ver no replay 2D" aria-label="Ver no replay 2D">▶ Rever</button>`;
 const quando = (r, x, round, seg) => `${r.sel.length > 1 ? `${esc(nomeMapa(r.sel[x.partida].mapa))} ${dataHora(r.sel[x.partida].quando).slice(0, 5)} · ` : ''}Round ${round + 1}, ${relogio(seg)}`;
 const linha = (r, x, round, seg, titulo, detalhe, classe = 'ruim') => `<div class="duelo-linha ${classe}"><span><b>${titulo}</b><small>${quando(r, x, round, seg)}${detalhe && ` · ${detalhe}`}</small></span>${ver(r, x, round, seg)}</div>`;
-const lista = (titulo, itens, limite = 6) => itens.length ? `<div class="cx"><h3>${titulo}</h3>${itens.slice(0, limite).join('')}${itens.length > limite ? nota(`Há mais ${itens.length - limite} fora desta lista. Para ver menos de cada vez, escolha uma partida só, no alto da tela.`) : ''}</div>` : '';
+const A_VISTA = 3, NO_MAXIMO = 30;
+const lista = (titulo, itens) => itens.length ? `<div class="cx"><h3>${titulo}</h3>${itens.slice(0, A_VISTA).join('')}${
+  recolhido(titulo, `Ver mais ${Math.min(itens.length, NO_MAXIMO) - A_VISTA}`, itens.slice(A_VISTA, NO_MAXIMO).join(''))}${itens.length > NO_MAXIMO ? nota(`Há mais ${itens.length - NO_MAXIMO} fora desta lista. Para ver menos de cada vez, escolha uma partida só, no alto da tela.`) : ''}</div>` : '';
 
 function evolucao(r, ...chaves) {
-  return chaves.map(k => {
+  const graficos = chaves.map(k => {
     const x = r.medidas[k], pontos = r.evolucao.filter(e => e.medidas[k] !== null);
     return pontos.length < 2 ? '' : linhaDoTempo(x.nome, pontos.map(e => dataHora(e.quando).slice(0, 5)), pontos.map(e => +e.medidas[k].toFixed(casas(x.unidade))), nota(`Por sessão de jogo${x.menor ? '. Aqui, menor é melhor' : ''}.`));
   }).join('');
+  return recolhido(`evolucao-${chaves[0]}`, 'Ver a evolução por sessão de jogo', graficos && `<div class="colunas">${graficos}</div>`);
 }
 
 const barra = (rotulo, a, b) => medidor(rotulo, pct(a, b), `${a} de ${b}`);
@@ -50,7 +54,7 @@ function resumo(r) {
     [2, 'Morte de Graça', n(gratis, 0, '%'), 'das suas mortes eram evitáveis', avaliar('gratis', gratis)],
     [2, 'Vingança Rápida', n(pct(t.filter(x => x.d.segundos !== null && x.d.segundos <= 3).length, t.length), 0, '%'), 'dos companheiros vingados em 3 s', ''],
     [2, 'Bolso Inteligente', b.length ? n(erros) : '–', `compra${erros === 1 ? '' : 's'} para rever em ${b.length} rounds`, b.length ? erros ? 'medio' : 'bom' : ''],
-    [3, 'Granada Perdida', n(perdidas, 0, '%'), 'das granadas não renderam', avaliar('perdida', perdidas)],
+    [3, 'Granada Perdida', n(perdidas, 0, '%'), 'das granadas não renderam', ''],
     [4, 'Cabeça Fria', r.cansaco.alerta ? 'Pausar' : 'Tranquilo', 'na última sessão', r.cansaco.alerta ? 'ruim' : 'bom'],
   ];
   return `<h2>Seu resumo</h2><div class="resumo">${itens.map(([aba, nome, valor, texto, classe]) =>
@@ -92,7 +96,7 @@ function tiroParado(r) {
   return `<div class="colunas"><div class="cx">${grande('parado', 100 - p, `dos duelos começaram com você parado. Em ${andando.length} de ${d.length}, você ainda se movia.`)}</div>
     ${b >= 8 && e >= 8 ? `<div class="cx"><h3>Duelos que você venceu</h3>${barra('Atirando parado', a, b)}${barra('Atirando andando', c, e)}</div>` : ''}</div>
     <div class="colunas"><div class="cx"><h3>Primeiro tiro parado, por arma</h3>${armas.map(([arma, l]) => barra(silhueta(arma, 'icone'), l.filter(x => x.d[2] <= x.d[3]).length, l.length)).join('')}</div>
-    ${evolucao(r, 'parado') || lista('Duelos perdidos atirando em movimento', perdidos(r, andando))}</div>${evolucao(r, 'parado') ? lista('Duelos perdidos atirando em movimento', perdidos(r, andando)) : ''}`;
+    ${lista('Duelos perdidos atirando em movimento', perdidos(r, andando))}</div>${evolucao(r, 'parado')}`;
 }
 const perdidos = (r, andando) => andando.filter(x => x.d[6] === false).sort((a, b) => b.d[2] / b.d[3] - a.d[2] / a.d[3])
   .map(x => linha(r, x, x.d[0], x.d[1], `${n(x.d[2] / x.d[3], 1)}x o limite de velocidade`, `${silhueta(x.d[4])}${x.d[5] === null ? '' : ` · ${Math.round(x.d[5])} m`}`));
@@ -112,9 +116,10 @@ function spray(r) {
   return `${falas.join('') || fala('', POUCO)}<div class="trio">${distancias.map(([nome, de, ate]) => {
     const l = r.rajadas.filter(x => x.d[1] >= de && x.d[1] < ate);
     return `<div class="cx"><h3>${nome} · ${l.length} rajadas</h3>${partes.map(([p, i, j]) => barra(p, ...total(l, i, j))).join('')}</div>`;
-  }).join('')}</div><div class="colunas">${evolucao(r, 'inicio', 'recuo')}</div>`;
+  }).join('')}</div>${evolucao(r, 'inicio', 'recuo')}`;
 }
 
+const dividir = l => l.slice(0, 5).join('') + recolhido('lugares-mira', `Outros lugares (${l.length - 5})`, l.slice(5).join(''));
 const erroDe = d => Math.hypot(d[4], d[5]);
 function miraPronta(r) {
   const c = r.contatos;
@@ -131,9 +136,9 @@ function miraPronta(r) {
     ${falas.join('') || fala('bom', 'Altura e lado da mira estão bons na maioria dos contatos.')}
     <div class="mapa-duelos"><div><div class="filtros">${escolherMapa(r, 'mapaMira', c)}</div><div class="mapas"><figure><canvas data-mira width="${TAMANHO}" height="${TAMANHO}"></canvas></figure></div>
       ${nota('<b class="bom">Verde</b>: até 3°. <b class="medio">Amarelo</b>: até 8°. <b class="ruim">Vermelho</b>: mais que isso. O ponto cheio é você; o vazio, o adversário.')}</div>
-    <div>${zonas.length ? `<h3>Onde a mira chega pior</h3>${zonas.slice(0, 8).map(z => `<div class="zona parada"><b>${esc(lugar(z.nome, z.mapa))}</b><b>${n(z.erro, 1, '°')}</b><small>${esc(nomeMapa(z.mapa))} · ${z.q} contatos · ${
-      z.lado > 4 ? 'longe do canto' : z.altura > 2 ? 'mira baixa' : z.altura < -2 ? 'mira alta' : 'o erro varia'}</small></div>`).join('')}` : nota('Ainda não há 3 contatos no mesmo lugar.')}</div></div>
-    <div class="colunas">${evolucao(r, 'mira', 'reacao')}</div>
+    <div>${zonas.length ? `<h3>Onde a mira chega pior</h3>${dividir(zonas.map(z => `<div class="zona parada"><b>${esc(lugar(z.nome, z.mapa))}</b><b>${n(z.erro, 1, '°')}</b><small>${esc(nomeMapa(z.mapa))} · ${z.q} contatos · ${
+      z.lado > 4 ? 'longe do canto' : z.altura > 2 ? 'mira baixa' : z.altura < -2 ? 'mira alta' : 'o erro varia'}</small></div>`))}` : nota('Ainda não há 3 contatos no mesmo lugar.')}</div></div>
+    ${evolucao(r, 'mira', 'reacao')}
     ${explica('Contato visual é o instante em que o próprio jogo marca que você viu o adversário. Só entram adversários que apareceram perto de onde você olhava: quem surge pelas costas não conta. Tempo até o primeiro tiro inclui a mira, não só o reflexo.')}`;
 }
 
@@ -155,7 +160,7 @@ function mortes(r) {
     <div class="colunas"><div class="cx"><h3>Por quê</h3>${Object.entries(MOTIVOS).map(([k, texto]) => barra(texto[0].toUpperCase() + texto.slice(1), ...contar(k))).join('')}
       ${explica('Longe do time: havia companheiro vivo, mas a mais de 25 m de você, e ninguém matou o assassino em 5 s. O app não enxerga paredes, então não sabe se você tinha cobertura.')}</div>
     ${lista('Mortes de graça mais recentes', gratis.toReversed().map(x => linha(r, x, x.d.round, x.d.seg, x.d.motivos.map(k => MOTIVOS[k]).join(' e ').replace(/^./, c => c.toUpperCase()),
-      [x.d.lugar && esc(lugar(x.d.lugar, r.sel[x.partida].mapa)), x.d.aliado !== null && x.d.motivos.includes('sozinho') && `companheiro mais próximo a ${x.d.aliado} m`].filter(Boolean).join(' · '))), 5)}</div>${evolucao(r, 'gratis')}`;
+      [x.d.lugar && esc(lugar(x.d.lugar, r.sel[x.partida].mapa)), x.d.aliado !== null && x.d.motivos.includes('sozinho') && `companheiro mais próximo a ${x.d.aliado} m`].filter(Boolean).join(' · '))))}</div>${evolucao(r, 'gratis')}`;
 }
 
 function vinganca(r) {
@@ -163,7 +168,7 @@ function vinganca(r) {
   if (!t.length) return fala('', POUCO);
   const faltou = t.filter(x => x.d.segundos === null).sort((a, b) => a.d.metros - b.d.metros);
   return `${cartoes([['Companheiros que caíram perto', t.length], ['Vingados em até 3 s', `${pct(boas.length, t.length)}%`], ['Seu tempo típico para vingar', feitas.length ? n(mediana(feitas.map(x => x.d.segundos)), 1, ' s') : '–', feitas.length ? faixa(-mediana(feitas.map(x => x.d.segundos)), [-2, -3]) : '']])}
-    <div class="colunas">${lista('Mortes que você não vingou, da mais próxima para a mais distante', faltou.map(x => linha(r, x, x.d.round, x.d.seg, `${esc(r.nomes[x.d.quem] || '?')} caiu a ${x.d.metros} m`, '')), 5)}${evolucao(r, 'troca')}</div>
+    <div class="colunas">${lista('Mortes que você não vingou, da mais próxima para a mais distante', faltou.map(x => linha(r, x, x.d.round, x.d.seg, `${esc(r.nomes[x.d.quem] || '?')} caiu a ${x.d.metros} m`, '')))}</div>${evolucao(r, 'troca')}
     ${explica('Conta os companheiros que morreram a até 25 m, com você ainda vivo. Se outro companheiro vingou antes, a morte não entra. Nem sempre dava para vingar: podia haver uma parede no caminho.')}`;
 }
 
@@ -203,12 +208,13 @@ function granadas(r) {
     return `<div class="cx"><h3>${nome} · ${l.length}</h3>${motivos.map(([m, q]) => barra(m[0].toUpperCase() + m.slice(1), q.length, l.length)).join('') || nota(l.length ? 'Nenhuma perdida.' : 'Nenhuma jogada.')}</div>`;
   }).join('');
   const vistas = ruins.filter(x => (!estado.tipo || x.d[0] === estado.tipo) && radarDe(r, x) === mapaAtual(r, 'mapaGranada', g));
-  return `<div class="cx">${grande('perdida', pct(ruins.length, g.length), `das suas granadas (${ruins.length} de ${g.length}) não renderam nada ou atrapalharam seu time`)}</div>
+  return `<div data-balanco><div class="cx"><p>Comparando suas granadas com as dos outros...</p></div></div>
+    <h2>${rotulo('Granadas perdidas')}: ${ruins.length} de ${g.length}</h2>${nota('As que não renderam nada ou atrapalharam seu time, por tipo.')}
     <div class="quatro">${porTipo}</div>
     <div class="filtros">${escolherMapa(r, 'mapaGranada', g)}<div class="modos" role="group" aria-label="Granada">${[['', 'Todas'], ...Object.entries(TIPOS)].map(([k, nome]) => `<label><input type="radio" name="tipo" value="${k}"${estado.tipo === k ? ' checked' : ''}> ${nome}</label>`).join('')}</div></div>
     <div class="mapa-duelos"><div class="mapas"><figure><canvas data-granadas width="${TAMANHO}" height="${TAMANHO}"></canvas></figure></div>
-      <div>${lista('Perdidas neste mapa', vistas.toReversed().map(x => linha(r, x, x.d[1], x.d[2], `${TIPOS[x.d[0]].slice(0, x.d[0] === 'flash' ? -2 : -1)}: ${esc(x.d[6])}`, x.d[0] === 'he' ? '' : esc(efeito(x.d[7])))), 12) || nota('Nenhuma granada perdida com esses filtros.')}</div></div>
-    ${nota('Manchas: onde as granadas perdidas caíram. Pontos claros: as que renderam.')}${explica('Smoke com brecha é a que deixou um adversário ver alguém do seu time rente à beirada; sem essa prova ela não conta como perdida. O app não tem a lista dos pontos certos de smoke de cada mapa. Molotov que segurou alguém fora da área conta como boa.')}`;
+      <div>${lista('Perdidas neste mapa', vistas.toReversed().map(x => linha(r, x, x.d[1], x.d[2], `${TIPOS[x.d[0]].slice(0, x.d[0] === 'flash' ? -2 : -1)}: ${esc(x.d[6])}`, x.d[0] === 'he' ? '' : esc(efeito(x.d[7]))))) || nota('Nenhuma granada perdida com esses filtros.')}</div></div>
+    ${nota('Manchas: onde as granadas perdidas caíram. Pontos claros: as que renderam.')}${explica('Smoke com brecha é a que deixou um adversário ver alguém do seu time rente à beirada; sem essa prova ela não conta como perdida. Para saber se suas smokes caem no ponto certo, veja Suas granadas, na tela Mapas. Molotov que segurou alguém fora da área conta como boa.')}`;
 }
 
 // ---- 5. Cabeça Fria
@@ -223,8 +229,8 @@ function cabeca(r) {
   const longa = resto === null || fim === null ? '' : fala(fim > resto + 10 ? 'ruim' : '', `Partidas de 35 min ou mais: no último terço do jogo, ${fim}% das suas mortes foram nos primeiros 25 s do round. No restante da partida, ${resto}%.`);
   const RES = { 1: 'Vitória', 0: 'Empate', '-1': 'Derrota' };
   return `${ideia('Cabeça Fria', 'Como a sua reação, os seus headshots e as suas mortes no começo do round mudam depois de derrotas ou de muito tempo de jogo.')}${aviso}${comparacao}${longa}
-    <h2>Partida a partida</h2>${tabela(['Data', 'Mapa', 'Na sessão', 'Resultado', 'Duração', 'Primeiro tiro', 'Headshot', 'Mortes cedo'], linhas.toReversed().map(l =>
-    [dataHora(l.quando), nomeMapa(l.mapa), `${l.ordem}ª`, RES[l.resultado], `${l.minutos} min`, v(l.reacao, 2, ' s'), v(l.hs, 0, '%'), v(l.cedo, 0, '%')]))}
+    ${recolhido('partidas-fria', 'Ver partida a partida', tabela(['Data', 'Mapa', 'Na sessão', 'Resultado', 'Duração', 'Primeiro tiro', 'Headshot', 'Mortes cedo'], linhas.toReversed().map(l =>
+    [dataHora(l.quando), nomeMapa(l.mapa), `${l.ordem}ª`, RES[l.resultado], `${l.minutos} min`, v(l.reacao, 2, ' s'), v(l.hs, 0, '%'), v(l.cedo, 0, '%')])))}
     ${explica('O alerta exige um motivo (2 derrotas seguidas ou 2 h de jogo) e pelo menos duas quedas fortes contra a sua média; com 3 derrotas seguidas ele aparece de qualquer jeito. Enquanto a sessão for recente, ele também aparece na tela inicial. Uma pausa de 3 h começa outra sessão. A hora é a do arquivo da demo: as baixadas pelo próprio CS2 ficam com a hora do download.')}`;
 }
 
@@ -283,7 +289,8 @@ async function desenharGranadas(tela, r) {
 export const escolherAba = i => { estado.aba = i; };
 
 /** `buscar(escopo)` traz os dados; `abrir(id, round, segundo)` leva ao replay. */
-export async function montarRaiox(raiz, buscar, abrir) {
+export async function montarRaiox(raiz, buscar, abrir, comparar) {
+  const balancos = {};  // comparação das granadas, por conjunto de partidas
   let r = await buscar(estado.escopo), pedido = 0;
   if (estado.escopo && estado.escopo !== 'sessao' && !r.partidas.some(m => m.id === estado.escopo)) estado.escopo = '';
   function desenhar() {
@@ -294,8 +301,11 @@ export async function montarRaiox(raiz, buscar, abrir) {
       <label class="campo escopo">Partidas <select name="escopo"><option value="">Todas (${r.partidas.length})</option><option value="sessao"${estado.escopo === 'sessao' ? ' selected' : ''}>Última sessão</option>${r.partidas.map(m =>
       `<option value="${esc(m.id)}"${m.id === estado.escopo ? ' selected' : ''}>${dataHora(m.quando).slice(0, 5)} · ${esc(nomeMapa(m.mapa))} ${m.pontos.join(' x ')}</option>`).join('')}</select></label></div>`)}
       <div class="abas" role="tablist">${ABAS.map(([nome], i) => `<button role="tab" data-secao="${i}" aria-selected="${i === estado.aba}">${nome}</button>`).join('')}</div>
-      ${faltam && faltam < r.sel.length && (estado.aba === 1 || estado.aba === 3) ? nota(`${r.sel.length - faltam} de ${r.sel.length} partidas entram aqui. As outras foram analisadas antes do Raio-X e a demo já foi apagada.`) : ''}
+      ${faltam && faltam < r.sel.length && (estado.aba === 1 || estado.aba === 3) ? nota(`${estado.aba === 3 ? 'A comparação usa todas as partidas, e a lista de perdidas, ' : ''}${r.sel.length - faltam} de ${r.sel.length}${estado.aba === 3 ? '' : ' partidas entram aqui'}. As outras foram analisadas antes do Raio-X e a demo já foi apagada.`) : ''}
       <div>${ABAS[estado.aba][1](r)}</div>`;
+    const caixa = raiz.querySelector('[data-balanco]'), ids = r.sel.map(m => m.id).join('|');
+    if (caixa) (balancos[ids] ??= comparar(ids)).then(b => { caixa.innerHTML = balancoDeGranadas(b, r.sel.length > 1 ? `em ${r.sel.length} partidas` : 'nesta partida'); })
+      .catch(erro => { delete balancos[ids]; caixa.innerHTML = `<p class="nota erro">${esc(erro.message)}</p>`; });
     for (const [seletor, pintar] of [['[data-mira]', desenharMira], ['[data-granadas]', desenharGranadas]]) {
       const tela = raiz.querySelector(seletor);
       if (tela) pintar(tela, r).catch(erro => tela.insertAdjacentHTML('beforebegin', `<p class="nota erro">${esc(erro.message)}</p>`));

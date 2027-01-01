@@ -224,6 +224,11 @@ def treino(sid):
     """{total, sessoes, gravacoes}: as sessões são a diferença entre uma cópia dos totais e a seguinte."""
     linhas, modos, apagadas = historico.treinos("sessoes", sid), historico.modos(sid), historico.sessoes_apagadas(sid)
     gravacoes = [{**d, "arquivo": arq, "quando": quando} for arq, quando, d in historico.treinos("gravacoes", sid) if d]  # sem dados: apagada
+    for g in gravacoes:
+        # o CS2 congela a gravação quando entram bots, e o arquivo continua aberto até sair do mapa. O Windows pode dar a um
+        # arquivo novo a data de criação do anterior com o mesmo nome: se outra gravação acabou nesse meio-tempo, não vale
+        aberta, durou = g.get("aberta", 0), g.get("duracao")
+        g["cortada"] = durou is not None and aberta - durou > 20 and not any(g["quando"] - aberta < o["quando"] < g["quando"] for o in gravacoes)
     sessoes = []
     for (n0, desde, a), (n1, quando, b) in zip(linhas, linhas[1:]):
         if apagadas.get(n1, 0) >= quando:  # quem apagou e continuou treinando na mesma sessão a vê de novo

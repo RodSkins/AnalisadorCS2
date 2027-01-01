@@ -44,12 +44,13 @@ class Pontos(unittest.TestCase):
         mortes = Counter({("de_inferno", "Banana"): 5, ("de_mirage", "BombsiteA"): 36, ("de_nuke", "Ramp"): 6, ("de_nuke", "Lobby"): 2})
         self.assertEqual(sugestoes._mapas_ruins(kills, mortes), [["de_mirage", 1], ["de_inferno", 1]])  # Ramp foi bom e Lobby tem poucos duelos
 
-    def test_lugares_do_mapa(self):
+    def test_lugares_do_mapa_separa_tr_de_ct(self):
         def d(lugar, matou, lado=2, de="Ramp"):
-            return {"lugar": lugar, "matou": matou, "lado": lado, "lugar_rival": de, "abertura": False}
-        l = dicas._lugares([{"duelos": [d("BombsiteA", False)] * 4 + [d("BombsiteA", True, 3)] + [d("Middle", True)] * 3 + [d(None, False)]}], "de_mirage")
-        self.assertEqual([(x["nome"], x["kills"], x["mortes"], x["ruim"], x["bom"]) for x in l], [("bomb A", 1, 4, True, False), ("meio", 3, 0, False, True)])
-        self.assertEqual((l[0]["lados"], l[0]["tiro"], l[0]["fazer"]), ([[0, 4], [1, 0]], ["rampa", 4, False], dicas.como_jogar(2)))
+            return {"lugar": lugar, "matou": matou, "lado": lado, "lugar_rival": de, "abertura": False, "demo": "a", "round": 3, "seg": 20, "data": 1}
+        l = dicas._lugares([d("BombsiteA", False)] * 3 + [d("BombsiteA", False, de="BombsiteA")] + [d("BombsiteA", True, 3)] * 3 + [d(None, False), d("Middle", False, 0)], "de_mirage")
+        self.assertEqual([(x["lado"], x["nome"], x["kills"], x["mortes"], x["ruim"], x["bom"]) for x in l], [(2, "bomb A", 0, 4, True, False), (3, "bomb A", 3, 0, False, True)])
+        self.assertEqual((l[0]["tiros"], l[0]["fazer"], l[1]["alvos"]), ([["rampa", 3, False], ["bomb A", 1, True]], dicas.como_jogar(2), [["rampa", 3, False]]))
+        self.assertEqual((len(l[0]["rever"]), l[0]["rever"][0], l[1]["rever"]), (4, ["a", 3, 20, "rampa", 1], []))
         self.assertEqual(dicas._lugares([], "de_mirage"), [])
 
     def test_nome_do_lugar_depende_do_mapa(self):

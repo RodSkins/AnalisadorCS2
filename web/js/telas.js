@@ -1,7 +1,7 @@
 // As abas da partida. Cada tela recebe o contexto { p, eu, id, historico } e devolve HTML.
 import { esc, lugar, media, metros, n as numero, qtd, relogio } from './util.js';
 import { imagem, interno } from './armas.js';
-import { barrasDeArmas, capa, confronto, CORES_DO_PLACAR, graficoImpacto, premier, tabela, tabelaTime, variacao } from './blocos.js';
+import { barrasDeArmas, capa, confronto, CORES_DO_PLACAR, graficoImpacto, premier, recolhido, tabela, tabelaTime, variacao } from './blocos.js';
 import { comTermos, medida, nota as avaliar, rotulo, termo, valor as comUnidade } from './termos.js';
 
 const fixo = casas => v => numero(v, casas);
@@ -91,8 +91,11 @@ function leitura(ctx) {
   const { eu } = ctx, antes = mediaNum(antesDesta(ctx), 'rating'), { 2: tr, 3: ct } = eu.rating_lado, falas = [];
   if (antes !== null) falas.push([eu.rating >= antes ? 'bom' : 'ruim', `Seu rating foi ${numero(eu.rating, 2)}, ${eu.rating >= antes ? 'acima' : 'abaixo'} da sua média de ${numero(antes, 2)}.`]);
   if (tr !== undefined && ct !== undefined && Math.abs(tr - ct) > .3) falas.push(['', `Você rendeu mais de ${ct > tr ? 'CT' : 'TR'}: rating ${numero(Math.max(tr, ct), 2)}, contra ${numero(Math.min(tr, ct), 2)} do outro lado.`]);
+  // morrer com granadas não vira dica no motor; muitas vezes na mesma partida, é o que mais vale corrigir
+  const sobrou = eu.momentos.filter(x => /com \d+ granadas/.test(x[2])).length;
+  const dicas = sobrou >= 4 ? [...eu.dicas.filter(d => !d.startsWith('Nenhum alerta')), `Você morreu ${sobrou} vezes com 2 granadas ou mais na mão. Jogue pelo menos uma antes do primeiro duelo.`] : eu.dicas;
   return `<div class="cx"><h2>Leitura da partida</h2>${falas.map(([tipo, t]) => `<div class="fala ${tipo}">${comTermos(t)}</div>`).join('')}${
-    eu.dicas.length ? `<h3>O que melhorar</h3>${eu.dicas.map(d => `<div class="fala">${comTermos(DICAS[d] ?? d)}</div>`).join('')}` : ''}</div>`;
+    dicas.length ? `<h3>O que melhorar</h3>${dicas.map(d => `<div class="fala">${comTermos(DICAS[d] ?? d)}</div>`).join('')}` : ''}</div>`;
 }
 
 // ---- cartões de lances: recorte do radar, o que aconteceu e os botões. `mortes`: índices em p.mortes, para o recorte
@@ -128,7 +131,13 @@ function paraRever(ctx) {
   const { p, eu } = ctx, grupos = Object.values(Object.groupBy(eu.momentos, ([n, seg]) => `${n}|${seg.toFixed(1)}`));
   // o que mais custou vem primeiro: abrir o round morrendo e, depois, morrer com mais granadas
   const peso = g => g.reduce((s, x) => s + (/Primeira morte/.test(x[2]) ? 10 : +(x[2].match(/com (\d+) granadas/)?.[1] ?? 1)), 0);
-  return grupos.sort((a, b) => peso(b) - peso(a)).map(g => {
+  // morrer com granadas se repete muito: vira um cartão só, com um botão por round
+  const com = g => g.map(x => +(x[2].match(/com (\d+) granadas/)?.[1] ?? 0)).find(Boolean) ?? 0, sobrou = grupos.filter(com).sort((a, b) => a[0][0] - b[0][0]);
+  const juntas = sobrou.length > 1 ? sobrou.filter(g => g.every(x => !/Primeira morte|cegou/.test(x[2]))) : [];
+  const junto = sobrou.length > 1 ? [`<article class="lance rever"><div class="selo">Granadas sem usar</div><div class="corpo"><b class="titulo">Você morreu ${sobrou.length} vezes com 2 granadas ou mais na mão</b>
+    <p>Foram ${sobrou.reduce((s, g) => s + com(g), 0)} granadas sem usar. Jogue pelo menos uma antes do primeiro duelo.</p><p>Clique num round para ver:</p>
+    <div class="rounds-lance">${sobrou.map(g => `<button data-replay="${g[0][0]}" data-seg="${g[0][1]}"${p.radar ? '' : ' disabled'} title="Ver no replay 2D"><b>Round ${g[0][0] + 1}</b><small>${com(g)} granadas</small></button>`).join('')}</div></div></article>`] : [];
+  const cartoes = grupos.filter(g => !juntas.includes(g)).sort((a, b) => peso(b) - peso(a)).map(g => {
     const [n, seg] = g[0], textos = g.map(x => x[2]), i = p.mortes.findIndex(m => m.round === n && m.em === eu.sid && Math.abs(m.seg - seg) < .1);
     const cegou = textos.join(' ').match(/flash cegou (\d+)/)?.[1], flash = cegou && `Sua flash cegou ${qtd(+cegou, 'companheiro')}`;
     if (flash || i < 0) return cartaoDeLance(ctx, { n, seg, classe: 'rever flash', selo: 'Flash em aliado', titulo: esc(flash || textos[0]), etiquetas: [], mortes: [],
@@ -140,6 +149,7 @@ function paraRever(ctx) {
       corpo: `<p class="quem">${m.de ? `${comArma(m)}<span>${nomeDe(p, m.de)}</span>` : 'Sem assassino'}</p><p>${[meu && `Você: <b>${esc(meu)}</b>`, dele && `${nomeDe(p, m.de)}: <b>${esc(dele)}</b>`].filter(Boolean).join(' · ')}</p>
         <p>${primeira ? 'Dava para esperar uma flash ou um companheiro por perto?' : 'Alguma dessas granadas abriria o espaço antes do duelo?'}</p>` });
   });
+  return [...junto, ...cartoes];
 }
 
 // os 3 principais à vista; o resto a um clique
@@ -151,7 +161,7 @@ export function suaPartida(ctx) {
   const highlights = eu.por_round.map((r, n) => [n, r.k]).filter(([, k]) => k >= 2).sort((a, b) => b[1] - a[1]).map(([n]) => highlight(ctx, n)).filter(Boolean);
   return `<div class="colunas">${comparativo(ctx)}${leitura(ctx)}</div>
     ${destaques(ctx)}
-    ${lances('Lances para rever', 'Da morte que mais custou ao time para a que menos custou.', paraRever(ctx))}${lances('Seus melhores lances', 'Rounds com 2 kills ou mais.', highlights)}`;
+    ${lances('Lances para rever', 'O que mais custou ao time vem primeiro.', paraRever(ctx))}${lances('Seus melhores lances', 'Rounds com 2 kills ou mais.', highlights)}`;
 }
 
 export function comandosDoJogo(id, tick) {
@@ -274,7 +284,7 @@ export function duelos(ctx, extra = null) {
   const armas = (d, titulo) => Object.keys(d.armas).length ? barrasDeArmas(d.armas, titulo) : `<div class="cx"><h3>${esc(titulo)}</h3><p class="nota">Nenhuma kill.</p></div>`;
   const perto = entreVoces(eu, dele, extra), geral = miras(eu, dele, extra);
   return `${contraTodos(ctx, porPerigo, dele, extra)}${confronto(eu.nome, dele.nome, da, db)}
-    <div class="colunas">${armas(da, 'Com que arma você matou')}${armas(db, `Com que arma ${dele.nome} matou você`)}</div>${perto ? `<div class="colunas">${perto}${geral}</div>` : geral}`;
+    <div class="colunas">${armas(da, 'Com que arma você matou')}${armas(db, `Com que arma ${dele.nome} matou você`)}</div>${perto ? `${perto}${recolhido('mira', 'Comparar a mira dos dois na partida toda', geral)}` : geral}`;
 }
 
 // ---- Round a round

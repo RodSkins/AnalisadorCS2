@@ -3,7 +3,7 @@ import json, os, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from motor import historico, perfil, tarefas, treino
+from motor import gravador, historico, perfil, tarefas, treino
 
 
 class Modos(unittest.TestCase):
@@ -55,6 +55,34 @@ class Modos(unittest.TestCase):
         self.assertEqual({a["arma"]: (a["tiros"], a["kills"], a["acerto"]) for a in aquecimento["por_arma"]}, {"ak47": (20, 10, 50.), "glock": (20, 20, 100.)})
         self.assertEqual([e["modo"] for e in aquecimento["exercicios"]], ["Parado"])
         self.assertEqual((recoil["por_arma"], recoil["acerto"], d["tiros"]), ([], None, 40))
+
+    def test_segundo_tiro_com_o_bot_ja_morto_nao_conta(self):
+        # três toques de dois tiros: a 1ª bala mata; a 1ª erra e a 2ª mata; as duas erram
+        tiros = [(t, "ak47") for t in (100, 106, 200, 206, 300, 306)]
+        eventos = [(100, "player_death", {"userid": 10}), (119, "player_spawn", {"userid": 10}), (206, "player_death", {"userid": 10}),
+                   (225, "player_spawn", {"userid": 10})]
+        vazios, surgiu = treino.sem_bots(eventos, 0)
+        self.assertEqual((vazios, surgiu), ([(100, 119), (206, 225)], [119, 225]))
+        mortes = [(t, {"weapon": "ak47", "headshot": True, "distance": 15}) for t in (100, 206)]
+        d = treino.medir(tiros, {100: 1, 206: 1}, mortes, {}, {}, set(), {106})
+        self.assertEqual((d["tiros"], d["sobra"], d["acerto"], d["por_kill"], d["toques"]), (6, 1, 40., 2.5, [3, 2, 1, 1]))
+        self.assertEqual(d["balas"], [["1ª bala", 3, 33.3], ["2ª e 3ª", 2, 50.]])
+        self.assertEqual(d["armas"], [["ak47", 6, 40., 2, 100., 2.5]])
+
+    def test_com_dois_bots_um_sempre_continua_vivo(self):
+        eventos = [(t + x, n, {"userid": b}) for b, t in ((10, 0), (11, 50)) for x, n in ((100, "player_death"), (119, "player_spawn"))]
+        self.assertEqual(treino.sem_bots(sorted(eventos, key=lambda e: e[0]), 0), ([], []))
+
+    def test_tempo_de_resposta(self):
+        # a cada 200 ticks o bot surge; o mouse sai 12 ticks depois, o tiro vem com 48 e a kill, com 64
+        mira = {t: (max(0, min(t % 200 - 111, 20)) * 1., 0.) for t in range(2200)}
+        kills = [(100 + 200 * i, 164 + 200 * i) for i in range(10)]
+        r = treino.resposta(kills, [a + 48 for a, _ in kills], mira)
+        self.assertEqual((r["q"], r["mouse"], r["tiro"], r["kill"], r["lento"]), (10, 188, 750, 1000, 1000))
+        self.assertEqual(r["giros"], [["Médio, 10 a 30°", 10, 1000]])
+        # com o mouse já andando quando o bot surge, só a reação fica de fora
+        self.assertIsNone(treino.resposta(kills, [a + 48 for a, _ in kills], {t: (t * 1. % 360, 0.) for t in range(2200)})["mouse"])
+        self.assertIsNone(treino.resposta(kills[:9], [148], mira))
 
     def test_cabe_na_copia_da_nuvem(self):
         parte = lambda q: {"tiros": q, "por_arma": [{"x": "y" * 3000}]}
@@ -111,6 +139,51 @@ class Apagar(unittest.TestCase):
             t.apagar_treino("treino_2.dem", 2)
         self.assertEqual([f.name for f in self.pasta.glob("*.dem")], ["treino_3.dem"])
         self.assertEqual(self.ver()[1], ["treino_3.dem"])
+
+    def test_gravacao_automatica_ganha_nome_com_data(self):
+        f = self.pasta / tarefas.TREINO_AUTO
+        with patch.object(tarefas.Tarefas, "__init__", lambda s: None):
+            t = tarefas.Tarefas()
+        t.pasta = self.pasta
+        f.write_bytes(b"x")
+        self.assertEqual((t.treinos(), f.exists()), ([], True))  # mexida agora: ainda está gravando
+        os.utime(f, (time.time() - 60,) * 2)
+        [(nova, _)] = t.treinos()
+        self.assertRegex(nova.name, r"^treino_\d{4}-\d\d-\d\d_\d\dh\d\d\.dem$")
+        self.assertFalse(f.exists())
+        self.assertEqual([d for d, _ in t.treinos()], [nova])
+
+    def test_gravacao_que_parou_antes_do_fim(self):
+        for i, (aberta, durou) in {4: (114, 51), 5: (109, 109), 6: (150, 40)}.items():
+            historico.guardar_treino("gravacoes", self.EU, f"treino_{i}.dem", 100. * i, {"tiros": 9, "aberta": aberta, "duracao": durou})
+        # a 6 "começou" antes de a 5 acabar: a data de criação veio do arquivo anterior
+        self.assertEqual([g["cortada"] for g in perfil.treino(self.EU)["gravacoes"]], [False, False, True, False, False])
+
+
+class Gravador(unittest.TestCase):
+    def setUp(self):
+        pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        self.csgo = Path(pasta.name)
+        (self.csgo / "cfg").mkdir()
+
+    def test_liga_e_desliga(self):
+        cfg = gravador.pasta_cfg(self.csgo / "replays")
+        self.assertFalse(gravador.ligado(cfg))
+        gravador.ligar(cfg)
+        self.assertTrue(gravador.ligado(cfg))
+        gravador.desligar(cfg)
+        self.assertEqual([f for f in cfg.rglob("*") if f.is_file()], [])
+        self.assertIsNone(gravador.pasta_cfg(self.csgo / "outra"))
+
+    def test_nao_mexe_no_arquivo_do_jogador(self):
+        cfg = self.csgo / "cfg"
+        (cfg / "maps").mkdir()
+        dele = cfg / "maps/5e_aimhub.cfg"
+        dele.write_text("bot_kick")
+        self.assertRaises(ValueError, gravador.ligar, cfg)
+        gravador.desligar(cfg)
+        self.assertEqual((dele.read_text(), len([f for f in cfg.rglob("*.cfg")])), ("bot_kick", 1))
 
 
 if __name__ == "__main__":

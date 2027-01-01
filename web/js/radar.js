@@ -1,6 +1,7 @@
 // Radar: aba Mapa (duelos agrupados por lugar) e os recortes usados nos cartões de lances.
 import { cor, dataHora, esc, ler, lugar, media, metros, relogio, qtd } from './util.js';
 import { imagem, interno } from './armas.js';
+import { recolhido } from './blocos.js';
 
 export const TAMANHO = 1024;  // lado da imagem do radar
 const imagens = {};
@@ -123,8 +124,11 @@ export async function montarMapa(raiz, { p, eu, id }) {
   function listar() {
     const z = zonas.find(x => x.nome === escolhida), total = zonas.reduce((s, x) => s + x.lista.length, 0);
     if (!z) {
-      e.lista.innerHTML = zonas.length ? `<h3>Seus duelos por lugar</h3>${zonas.map(x => `<button class="zona" data-zona="${esc(x.nome)}"><b>${esc(lugar(x.nome, p.mapa))}</b><span><b class="bom">${x.k}</b> – <b class="ruim">${x.m}</b></span>
-        <div class="divisao"><i style="width:${pct(x.k, x.lista.length)}%"></i></div><small>${[total > 4 && `${pct(x.lista.length, total)}% dos seus duelos`, x.primeiras && `primeira morte do round: ${x.primeiras}x`, x.m && `mortes vingadas: ${x.trocadas} de ${x.m}`].filter(Boolean).join(' · ')}</small></button>`).join('')}
+      const botao = x => `<button class="zona" data-zona="${esc(x.nome)}"><b>${esc(lugar(x.nome, p.mapa))}</b><span><b class="bom">${x.k}</b> – <b class="ruim">${x.m}</b></span>
+        <div class="divisao"><i style="width:${pct(x.k, x.lista.length)}%"></i></div><small>${[total > 4 && `${pct(x.lista.length, total)}% dos seus duelos`, x.primeiras && `primeira morte do round: ${x.primeiras}x`, x.m && `mortes vingadas: ${x.trocadas} de ${x.m}`].filter(Boolean).join(' · ')}</small></button>`;
+      // um ou dois duelos num lugar não dizem nada: ficam recolhidos
+      const principais = zonas.slice(0, 6), resto = zonas.slice(6);
+      e.lista.innerHTML = zonas.length ? `<h3>Seus duelos por lugar</h3>${principais.map(botao).join('')}${recolhido('lugares', `Outros lugares (${resto.length})`, resto.map(botao).join(''))}
         <p class="nota">Lugar onde você estava em cada duelo: kills – mortes. Clique para ver um por um.</p>` : '<p class="nota">Nenhum duelo com esses filtros.</p>';
       return;
     }

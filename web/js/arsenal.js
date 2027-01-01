@@ -1,6 +1,6 @@
 // Desempenho com cada arma (motor/armas.py): a tela Armas, com todas as partidas, e a aba Armas da partida aberta.
 import { esc, n, qtd } from './util.js';
-import { cabecalho, explica, medidor, tabela } from './blocos.js';
+import { cabecalho, explica, medidor, recolhido, tabela } from './blocos.js';
 import { interno, nomeArma, silhueta } from './armas.js';
 import { nota, selo, termo } from './termos.js';
 
@@ -81,8 +81,7 @@ function aberta(arma, x, { carreira, treino }) {
   const c = carreira?.[junta?.[0] ?? arma], tiros = treino?.[arma] ?? 0;
   const falta = !tiros && total >= 20 ? 'Você usa muito esta arma e ainda não gravou treino com ela.' : tiros ? 'dados nos treinos gravados.' : 'Nenhum treino gravado com ela.';
   return `<section class="arma-aberta" aria-label="${nome(arma)}"><h2>${icone(arma)} ${nome(arma)}</h2>
-    <div class="cx guia-treino">${SOBRE[arma] ? `<p class="frase">${SOBRE[arma]}</p>` : ''}<h3>Como usar</h3>${lista(USO[tipo])}
-      ${meus.length ? `<div class="meus"><h3>O que corrigir, pelos seus números</h3>${lista(meus)}</div>` : total ? `<div class="meus"><p>${total < MINIMO ? `Com só ${qtd(total, 'duelo')}, ainda não dá para dizer o que corrigir.` : nota('duelo_arma', vencidos(x)) === 'ruim' ? 'Você perde mais duelos do que ganha com ela, mas os números não apontam um motivo só. Reveja essas mortes no replay 2D.' : 'Nenhum erro claro com esta arma nas partidas analisadas.'}</p></div>` : ''}</div>
+    <div class="cx guia-treino">${SOBRE[arma] ? `<p class="frase">${SOBRE[arma]}</p>` : ''}${meus.length ? `<div class="meus"><h3>O que corrigir, pelos seus números</h3>${lista(meus)}</div>` : total ? `<div class="meus"><p>${total < MINIMO ? `Com só ${qtd(total, 'duelo')}, ainda não dá para dizer o que corrigir.` : nota('duelo_arma', vencidos(x)) === 'ruim' ? 'Você perde mais duelos do que ganha com ela, mas os números não apontam um motivo só. Reveja essas mortes no replay 2D.' : 'Nenhum erro claro com esta arma nas partidas analisadas.'}</p></div>` : ''}${recolhido('uso', 'Como usar esta arma', lista(USO[tipo]), !total)}</div>
     ${x ? `<div class="fila">${med(termo('duelo_arma', 'Duelos vencidos'), n(vencidos(x), 0, '%'), total >= MINIMO ? selo(nota('duelo_arma', vencidos(x))) : '', `${qtd(x.kills, 'kill')} e ${qtd(x.mortes, 'morte')} com ela na mão, em ${qtd(x.partidas, 'partida')}.`)}
       ${med(termo('hs', 'Kills na cabeça'), n(parte([x.hs, x.kills]), 0, '%'), '', `${x.hs} de ${qtd(x.kills, 'kill')}.`)}
       ${med(termo('parado', 'Tiro parado'), n(parte(x.parado), 0, '%'), x.parado[1] >= MINIMO_FAIXA && tipo !== 'sub' && tipo !== 'escopeta' ? selo(nota('parado', parte(x.parado))) : '', x.parado[1] ? `Em ${x.parado[0]} de ${qtd(x.parado[1], 'duelo')}, o primeiro tiro saiu com você parado.` : 'Nenhum duelo medido com ela.')}

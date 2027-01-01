@@ -61,6 +61,10 @@ export function barrasDeArmas(contagem, titulo = 'Kills por arma') {
 }
 
 /** Nome, barra, porcentagem e um texto miúdo. */
+const abertos = new Set();
+export const guardarAberto = (nome, aberto) => aberto ? abertos.add(nome) : abertos.delete(nome);
+/** Parte recolhida da tela. Continua como o jogador deixou quando a tela é refeita (o app avisa por guardarAberto). `sempre`: já vem aberta. */
+export const recolhido = (nome, titulo, corpo, sempre = false) => corpo ? `<details class="mais" data-guarda="${nome}"${sempre || abertos.has(nome) ? ' open' : ''}><summary>${titulo}</summary>${corpo}</details>` : '';
 export const medidor = (nome, v, miudo) => `<div class="medidor"><span>${nome}</span><div class="trilho"><i style="width:${v ?? 0}%"></i></div><b>${n(v, 0, '%')}</b><small>${miudo}</small></div>`;
 
 /** `escolhido`: round com os detalhes abertos em `detalhe` (HTML). */

@@ -17,7 +17,7 @@ const barras = itens => `<div class="compara">${itens.map(([nome, texto, largura
 
 export const botaoDaSugestao = ({ ir }, classe = '') => {
   const [tela, qual] = ir.split(':');
-  return tela ? `<button class="${classe}" data-ver="${tela}" data-qual="${esc(qual)}">${{ raiox: 'Ver no Raio-X', treino: 'Ver como treinar', armas: 'Ver em Armas' }[tela] ?? 'Ver em Mapas'}</button>` : '';
+  return tela ? `<button class="${classe}" data-ver="${tela}" data-qual="${esc(qual)}">${{ raiox: 'Ver no Raio-X', treino: 'Ver como treinar', armas: 'Ver em Armas', granadas: 'Ver suas granadas' }[tela] ?? 'Ver em Mapas'}</button>` : '';
 };
 export const semSugestao = s => s.partidas < 3 ? 'Ainda há poucas partidas analisadas para sugerir algo com segurança.'
   : 'Nada se destaca como problema agora. Siga jogando e volte depois de algumas partidas.';

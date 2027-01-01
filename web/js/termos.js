@@ -89,7 +89,7 @@ const ROTULOS = {
   Kills: ['kill', 'Kills'], 'Kills por round': ['kill', 'Kills por round'], 'Assist.': ['assist', 'Assist.'], 'Duelos vencidos': ['duelo_arma', 'Duelos vencidos'], Mortes: ['morte', 'Mortes'],
   '2K': ['multi', '2 kills', '2K'],
   Trocas: ['troca', 'Trocas'], Cegados: ['flash', 'Adversários cegados'],
-  Flashes: ['flash', 'Jogou'], Cegou: ['flash', 'Cegou'], 'Seg. cego': ['flash', 'Tempo que cegou adversários', 'segundos'], 'Cegou aliado': ['flash', 'Cegou aliado'], 'Assist. flash': ['assist', 'Ajudou numa kill'],
+  Flashes: ['flash', 'Jogou'], Cegou: ['flash', 'Adversários cegados'], 'Seg. cego': ['flash', 'Tempo que cegou adversários', 'segundos'], 'Cegou aliado': ['flash', 'Companheiros cegados'], 'Assist. flash': ['assist', 'Ajudou numa kill'],
   Smokes: ['smoke', 'Jogou'], HEs: ['he', 'Jogou'], 'Dano HE': ['he', 'Dano'], Molotovs: ['molotov', 'Jogou'], 'Dano fogo': ['molotov', 'Dano'], Sobraram: ['sobrou', 'Granadas sem usar'],
   '1º tiro de rifle parado': ['parado_rifle', 'Primeiro tiro de rifle parado'], '1º tiro parado %': ['parado_rifle', 'Primeiro tiro parado (%)'], Parado: ['parado_rifle', 'Parado'], 'Tiro parado': ['parado'],
   'Ajuste de mira (aprox.)': ['ajuste'], 'Distância da mira até a cabeça': ['mira', 'Distância da mira até a cabeça'],
@@ -102,7 +102,7 @@ const ROTULOS = {
   'mira:reacao': ['reacao', 'Até atirar'], 'mira:mira': ['mira', 'Mira pronta'], 'mira:parado': ['parado', 'Tiro parado'], 'mira:recuo': ['recuo', 'Recuo'], Ajuste: ['ajuste'],
   'Dano de HE': ['he', 'Dano de HE'], 'Dano de fogo': ['molotov', 'Dano de fogo'], 'Pôde vingar': ['chance_troca', 'Chances'], Tentou: ['chance_troca', 'Tentou'], Vingou: ['troca', 'Vingou'],
   'Podia ser vingado': ['chance_troca', 'Chances'], 'Foi vingado': ['troca', 'Foi vingado'], Disputou: ['abertura', 'Disputou'], 'Morte vingada': ['troca', 'Morte vingada'],
-  'Cegou por flash': ['flash', 'Adversários cegados por flash'], 'Aliado por flash': ['flash', 'Aliados cegados por flash'], 'Tempo por cegado': ['flash', 'Tempo cego por adversário'], 'Flash que virou kill': ['assist', 'Ajudou numa kill'],
+  'Cegou por flash': ['flash', 'Adversários cegados por flash'], 'Aliado por flash': ['flash', 'Companheiros cegados por flash'], 'Tempo por cegado': ['flash', 'Tempo cego por adversário'], 'Flash que virou kill': ['assist', 'Ajudou numa kill'],
   'Dano por HE': ['he', 'Dano por HE'], 'Dano por molotov': ['molotov', 'Dano por molotov'], 'Dinheiro parado': ['parado_util', 'Dinheiro parado'],
   Pistol: ['pistol'], Eco: ['eco'], 'Forçado': ['forcado'], Completa: ['completa'], 'Counter-strafe': ['strafe'], 'Na sessão': ['sessao', 'Na sessão'],
 };

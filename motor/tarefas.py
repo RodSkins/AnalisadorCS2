@@ -1,7 +1,7 @@
 """Estado do aplicativo: lista de partidas, fila de análise e busca na Steam."""
 import gzip, json, os, re, shutil, subprocess, sys, threading, time, zlib
 from pathlib import Path
-from motor import DADOS, INSTALADO, RAIZ, historico, perfil, steam
+from motor import DADOS, INSTALADO, RAIZ, gravador, historico, perfil, steam
 
 PASTA_PADRAO = r"C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\replays"
 ARQ_PASTA = DADOS / "pasta_demos.txt"
@@ -17,6 +17,7 @@ PRAZOS = (0, 30, 60, 90, 180)  # dias até apagar uma demo sozinho; 0 = nunca
 AUTOMATICAS = 8  # quantas partidas recentes são lidas sem pedir
 # gravações de treino: pelo nome dado na tela Treino ou pelo nome do mapa, que o tv_autorecord usa
 TREINO = re.compile(r"treino|aimhub|aim_?botz", re.I)
+TREINO_AUTO = "treino_auto.dem"  # o CS2 grava sempre com este nome, por cima do anterior
 # muda quando o código de análise muda, para não reaproveitar cálculo antigo
 VERSAO = format(zlib.crc32(b"".join((RAIZ / "motor" / f"{n}.py").read_bytes() for n in
                                     ("analise", "avancado", "demo", "mapas", "mecanica", "placar", "replay"))), "08x")
@@ -49,6 +50,11 @@ class Tarefas:
         self.pedidas, self.esperando_jogo = set(), False
         self.processo, self.fechando = None, False
         self.treinos_lidos = 0
+        try:
+            if self.gravacao_automatica():
+                self.gravar_sozinho(True)  # os arquivos podem ser de uma versão anterior do app
+        except OSError:
+            pass
         self.steam = {"ativa": False, "texto": "", "erro": False, "progresso": None}
         for velha in CACHE.glob("*"):  # análises feitas por versões anteriores do código
             if velha.name != VERSAO:
@@ -94,14 +100,38 @@ class Tarefas:
         pasta = Path(self.pasta)
         achadas = []
         for onde in [pasta, *([pasta.parent] if pasta.name.lower() == "replays" else [])]:
+            self._guardar_automatico(onde / TREINO_AUTO)
             for d in onde.glob("*.dem"):
                 try:
                     # mexida há menos de 30 s: pode ainda estar gravando
-                    if TREINO.search(d.name) and time.time() - d.stat().st_mtime > 30:
+                    if TREINO.search(d.name) and d.name != TREINO_AUTO and time.time() - d.stat().st_mtime > 30:
                         achadas.append((d, d.stat()))
                 except OSError:
                     pass
         return achadas
+
+    def gravacao_automatica(self):
+        """None quando a pasta das demos não é a do CS2."""
+        cfg = gravador.pasta_cfg(self.pasta)
+        return cfg and gravador.ligado(cfg)
+
+    def gravar_sozinho(self, valor):
+        cfg = gravador.pasta_cfg(self.pasta)
+        if not cfg:
+            raise ValueError("Não achei a pasta do CS2. Escolha a pasta replays do jogo na tela Configurações.")
+        (gravador.ligar if valor else gravador.desligar)(cfg)
+
+    @staticmethod
+    def _guardar_automatico(arq):
+        """Dá um nome com data à gravação automática que terminou, para a próxima não gravar por cima."""
+        try:
+            fim = arq.stat().st_mtime
+            if time.time() - fim > 30:
+                novo = arq.with_name(time.strftime("treino_%Y-%m-%d_%Hh%M.dem", time.localtime(fim)))
+                if not novo.exists():
+                    arq.rename(novo)
+        except OSError:
+            pass  # não há gravação automática, ou o jogo ainda está com ela aberta
 
     def achar(self, caminho):
         """Só abre o que está na lista: o pedido vem da página."""
@@ -117,7 +147,7 @@ class Tarefas:
         return f"{demo}|{info.st_mtime}|{info.st_size}|2"
 
     def situacao(self, demo, info):
-        if any((self.cache_de(demo, info) / n).exists() for n in ("partida.json.gz", "treino_5.json.gz")):
+        if any((self.cache_de(demo, info) / n).exists() for n in ("partida.json.gz", "treino_6.json.gz")):
             return "pronta"
         chave = self._chave(demo, info)
         return ("lendo" if self.lendo == chave else "fila" if any(self._chave(*x) == chave for x in self.fila)
@@ -141,7 +171,7 @@ class Tarefas:
             return {"pasta": self.pasta, "pasta_ok": Path(self.pasta).is_dir(), "partidas": partidas,
                     "jogador_padrao": self.jogador(), "steam": dict(self.steam),
                     "treino": {"lendo": sum(self._chave(*x) in treinos for x in self.fila) + (self.lendo in treinos),
-                               "feitos": self.treinos_lidos,
+                               "feitos": self.treinos_lidos, "automatica": self.gravacao_automatica(),
                                "erros": [[n, self.erros[k]] for k, n in treinos.items() if k in self.erros],
                                "arquivos": [{"id": str(d), "nome": d.stem, "data": i.st_mtime, "tamanho": i.st_size} for d, i in self.treinos()]},
                     "esperando_jogo": self.esperando_jogo, "apagar_dias": self.opcoes.get("apagar_dias", 0),
@@ -298,7 +328,8 @@ class Tarefas:
                 jogador = self.jogador()
                 resumo = self._analisar(demo, self.cache_de(demo, info), jogador if treino else None)
                 if treino:
-                    historico.guardar_treino("gravacoes", jogador, demo.name, info.st_mtime, {**resumo, "sens": perfil.sensibilidade(jogador)})
+                    historico.guardar_treino("gravacoes", jogador, demo.name, info.st_mtime, {**resumo, "sens": perfil.sensibilidade(jogador),
+                                                                                               "aberta": round(info.st_mtime - info.st_birthtime)})
                     self.treinos_lidos += 1
                     continue
                 with self.trava:
@@ -341,7 +372,7 @@ class Tarefas:
 
     def preferencias(self):
         guardadas = self.opcoes.get("preferencias", {})
-        return {k: guardadas.get(k, padrao) for k, (padrao, _) in PREFERENCIAS.items()}
+        return {k: guardadas[k] if guardadas.get(k) in aceitos else padrao for k, (padrao, aceitos) in PREFERENCIAS.items()}
 
     def preferir(self, chave, valor):
         padrao, aceitos = PREFERENCIAS.get(chave, (None, ()))

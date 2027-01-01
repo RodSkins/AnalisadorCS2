@@ -12,10 +12,10 @@ from motor import avancado
 from motor.demo import gravar
 from motor.mecanica import FRACAO_PRECISA, PAUSA, SEM_BALA, VELOCIDADE, _nome
 
-ARQUIVO = "treino_5.json.gz"  # o número muda quando a leitura passa a medir algo novo, para reler as gravações
+ARQUIVO = "treino_6.json.gz"  # o número muda quando a leitura passa a medir algo novo, para reler as gravações
 VAZIA = "A gravação está vazia: o CS2 criou o arquivo, mas não gravou o treino. Ela pode ser apagada em Configurações."
 CABECALHO, PACOTE, INICIAL, COMPRIMIDO = 1, 7, 8, 64   # tipos de quadro do arquivo
-COMANDOS, LISTA_EVENTOS, EVENTO, BALA = 76, 205, 207, 452         # mensagens de rede que interessam
+COMANDOS, LISTA_EVENTOS, EVENTO, SOM, BALA = 76, 205, 207, 208, 452         # mensagens de rede que interessam
 AGACHAR, ANDAR = 1 << 2, 1 << 16                       # bits das teclas
 ANTES = 32                                             # ticks antes do tiro em que se procura a corrida
 CORRENDO = .6                                          # fração da velocidade máxima que já conta como corrida
@@ -118,7 +118,7 @@ def _mensagens(pacote):
             s += 7
             if c < 128:
                 break
-        if tipo in (COMANDOS, LISTA_EVENTOS, EVENTO, BALA):
+        if tipo in (COMANDOS, LISTA_EVENTOS, EVENTO, SOM, BALA):
             yield tipo, bits(tam * 8).to_bytes(tam, "little")
         else:
             p += tam * 8
@@ -137,11 +137,12 @@ def miras(comandos):
 
 
 def ler(caminho):
-    """(mapa, [(tick, evento, dados)], {jogador: [(tick, comando)]}, [(tick, quem, (x, y, z) dos olhos, (altura, giro) da arma)])"""
+    """(mapa, [(tick, evento, dados)], {jogador: [(tick, comando)]}, [(tick, quem, (x, y, z) dos olhos, (altura, giro) da arma)],
+    [ticks em que o sino do Flick tocou])"""
     b = Path(caminho).read_bytes()
     if b[:8] != b"PBDEMS2\0":
         raise ValueError("O arquivo não é uma gravação do CS2.")
-    mapa, nomes, eventos, comandos, balas, i = "?", {}, [], {}, [], 16
+    mapa, nomes, eventos, comandos, balas, sinos, i = "?", {}, [], {}, [], [], 16
     while i < len(b):
         try:
             quadro, i = _varint(b, i)
@@ -173,6 +174,9 @@ def ler(caminho):
                     c = dict(_campos(corpo))
                     olhos, arma = dict(_campos(c.get(1) or b"")), dict(_campos(c.get(2) or b""))
                     balas.append((tick, c.get(3), tuple(olhos.get(k, 0.) for k in (1, 2, 3)), (arma.get(1, 0.), arma.get(2, 0.))))
+                elif msg == SOM:
+                    if SINO in corpo:
+                        sinos.append(tick)
                 elif msg == LISTA_EVENTOS:
                     for _, d in _campos(corpo):
                         d = _campos(d)
@@ -181,11 +185,11 @@ def ler(caminho):
                 else:
                     e = _campos(corpo)
                     nome, chaves = nomes.get(dict(e).get(2), ("", []))
-                    if nome in ("weapon_fire", "player_hurt", "player_death", "item_equip"):
+                    if nome in ("weapon_fire", "player_hurt", "player_death", "player_spawn", "item_equip"):
                         valores = [next((v for c, v in _campos(k) if c != 1), None) for c, k in e if c == 3]
                         eventos.append((tick, nome, {c: v.decode("utf-8", "replace") if isinstance(v, bytes) else v
                                                      for c, v in zip(chaves, valores)}))
-    return mapa, eventos, comandos, balas
+    return mapa, eventos, comandos, balas, sinos
 
 
 # ---- movimento
@@ -398,7 +402,68 @@ def recuo(tiros, apontou):
                         if 2 * len(balas := [c[i] for c in caminhos if i < len(c)]) >= len(caminhos)]}
 
 
-MINIMO = 10  # tiros para um modo aparecer
+# ---- tempo de resposta e tiros de sobra
+
+SINO = struct.pack("<BI", 2 << 3 | 5, 2108777557)  # campo 2 do som: "inferno.bell_c", que o mapa toca quando solta o bot do Flick
+MOUSE_PARADO, MOUSE_ANDOU = .15, .3  # graus por tick
+CEDO = 5  # ticks: ninguém reage em menos que isso; se o mouse já andava, não dá para saber quando a reação começou
+
+
+def sem_bots(eventos, eu):
+    """([(de, até)] sem nenhum bot vivo, [ticks em que um bot surgiu sozinho])."""
+    vivos, trechos, surgiu, vazio = set(), [], [], None
+    vistos = set()
+    for _, n, d in eventos:  # quem morre sem ter nascido na gravação já estava vivo no começo
+        if n in ("player_death", "player_spawn") and d["userid"] != eu and d["userid"] not in vistos:
+            vistos.add(d["userid"])
+            if n == "player_death":
+                vivos.add(d["userid"])
+    for t, n, d in eventos:
+        if n == "player_death" and d["userid"] in vivos:
+            vivos.remove(d["userid"])
+            if not vivos:
+                vazio = t
+        elif n == "player_spawn" and d["userid"] != eu:
+            if not vivos:
+                surgiu.append(t)
+                if vazio is not None:
+                    trechos.append((vazio, t))
+            vivos.add(d["userid"])
+    if vazio is not None and not vivos:
+        trechos.append((vazio, math.inf))
+    return trechos, surgiu
+
+
+def resposta(kills, tiros, mira):
+    """Do bot aparecer até o mouse andar, o primeiro tiro e a kill. `kills`: [(tick em que o bot surgiu, tick da kill)]."""
+    ms = lambda l: round(statistics.median(l) * 1000 / 64)
+    mouse, primeiro, giros = [], [], {n: [] for n, _ in GIROS}
+    for surgiu, fim in kills:
+        i = bisect.bisect_left(tiros, surgiu)
+        if i < len(tiros) and tiros[i] <= fim:
+            primeiro.append(tiros[i] - surgiu)
+        ticks = range(surgiu - 4, fim + 1)
+        if any(t not in mira for t in ticks):
+            continue
+        passo = [giro(mira[a], mira[b]) for a, b in zip(ticks, ticks[1:])]  # o passo i termina no tick surgiu - 3 + i
+        giros[next(n for n, ate in GIROS if giro(mira[surgiu], mira[fim]) <= ate)].append(fim - surgiu)
+        if max(passo[:CEDO + 4]) < MOUSE_PARADO:
+            andou = next((i - 3 for i in range(CEDO + 4, len(passo) - 1) if min(passo[i], passo[i + 1]) > MOUSE_ANDOU), None)
+            if andou:
+                mouse.append(andou)
+    if len(kills) < MINIMO or not primeiro:
+        return None
+    todas = sorted(b - a for a, b in kills)
+    return {"q": len(kills), "mouse": ms(mouse) if len(mouse) >= MINIMO else None, "tiro": ms(primeiro), "kill": ms(todas),
+            "lento": round(todas[len(todas) * 3 // 4] * 1000 / 64), "giros": [[n, len(l), ms(l)] for n, l in giros.items() if l]}
+
+
+def giro(a, b):
+    """Graus entre duas miras (giro, altura)."""
+    return math.hypot(((b[0] - a[0] + 180) % 360 - 180) * math.cos(math.radians(a[1])), b[1] - a[1])
+
+
+MINIMO = 10  # tiros para um modo aparecer e kills para medir a resposta
 
 
 # ---- medidas
@@ -408,8 +473,8 @@ def _pct(parte, todo):
 
 
 def analisar(caminho):
-    mapa, eventos, comandos, balas = ler(caminho)
-    fogo = [(t, n, d) for t, n, d in eventos if n != "item_equip" and not re.search(SEM_BALA, str(d.get("weapon")))]
+    mapa, eventos, comandos, balas, sinos = ler(caminho)
+    fogo = [(t, n, d) for t, n, d in eventos if n not in ("item_equip", "player_spawn") and not re.search(SEM_BALA, str(d.get("weapon")))]
     # os comandos são de quem joga; numa gravação sem eles, vale quem mais atirou
     quem = Counter(d["userid"] for _, n, d in fogo if n == "weapon_fire" and (not comandos or d["userid"] in comandos))
     if not quem:
@@ -430,31 +495,43 @@ def analisar(caminho):
     meus = {t for t, _ in tiros}
     todas, nas_minhas = Counter(q for _, q, *_ in balas), Counter(q for t, q, *_ in balas if t in meus)
     minhas = {t: (olhos, arma) for t, q, olhos, arma in balas if t in meus and nas_minhas[q] > .9 * todas[q]}
-    return {"mapa": re.sub(r".*/", "", mapa), **separar(tiros, danos, mortes, minhas, vel, mira, *(modos(tiros, minhas, vel) if "aimhub" in mapa else ({}, {})))}
+    vazios, surgiu = sem_bots(eventos, eu)
+    fim = max([t for t, *_ in eventos] + [c[-1][0] for c in comandos.values() if c])
+    return {"mapa": re.sub(r".*/", "", mapa), "duracao": round(fim / 64), **separar(tiros, danos, mortes, minhas, vel, mira, *(modos(tiros, minhas, vel) if "aimhub" in mapa else ({}, {})),
+                                                        sobra={t for t, _ in tiros if any(a < t < b for a, b in vazios)}, surgiu={"Aquecimento": surgiu, "Flick": sinos})}
 
 
-def separar(tiros, danos, mortes, minhas, vel, mira, modo_de, exercicio_de):
-    """As medidas do treino inteiro, de cada modo, de cada exercício do aquecimento e, dentro deles, de cada arma."""
+def separar(tiros, danos, mortes, minhas, vel, mira, modo_de, exercicio_de, sobra=frozenset(), surgiu={}):
+    """As medidas do treino inteiro, de cada modo, de cada exercício do aquecimento e, dentro deles, de cada arma.
+    `sobra`: ticks dos tiros dados sem nenhum bot vivo; `surgiu`: {modo: [ticks em que o bot apareceu à vista]}."""
     ticks, arma_de = [t for t, _ in tiros], dict(tiros)
     # a kill é do último tiro antes dela
     do_tiro = lambda t: ticks[max(bisect.bisect_right(ticks, t) - 1, 0)]
+    apareceu, antes = {}, -1  # {tick da kill: quando o bot dela surgiu}
+    for t, _ in mortes:
+        l = surgiu.get(modo_de.get(do_tiro(t)), ())
+        i = bisect.bisect_left(l, t) - 1
+        if i >= 0 and l[i] > antes:
+            apareceu[t] = l[i]
+        antes = t
 
-    def parte(vale, recoil=False):
+    def parte(vale, recoil=False, modo=True):
         """As medidas só dos tiros em que vale(tick)."""
         meus = [x for x in tiros if vale(x[0])]
         x = medir(meus, {t: h for t, h in danos.items() if vale(do_tiro(t))}, [m for m in mortes if vale(do_tiro(m[0]))], vel, mira,
-                  {t for t, _ in mortes if modo_de.get(do_tiro(t)) not in BOT_ANDA})
+                  {t for t, _ in mortes if modo_de.get(do_tiro(t)) not in BOT_ANDA}, sobra)
         minutos = sum(b - a for a, b in zip(ticks, ticks[1:]) if vale(a) and vale(b) and modo_de.get(a) == modo_de.get(b)) / 64 / 60
-        x |= {"minutos": round(minutos, 1), "ritmo": _ritmo(x["kills"], minutos), "recuo": None}
+        x |= {"minutos": round(minutos, 1), "ritmo": _ritmo(x["kills"], minutos), "recuo": None,
+              "resposta": resposta([(a, t) for t, a in apareceu.items() if vale(do_tiro(t))], ticks, mira) if modo else None}
         if recoil:
             x["recuo"] = recuo(meus, {t: a for t, (_, a) in minhas.items()})
         return x
 
-    def com_armas(vale, recoil=False):
+    def com_armas(vale, recoil=False, modo=True):
         """O mesmo, com uma parte por arma quando mais de uma foi usada de verdade."""
-        x = parte(vale, recoil)
+        x = parte(vale, recoil, modo)
         usadas = [a[0] for a in x["armas"] if a[1] >= MINIMO]
-        x["por_arma"] = [parte(lambda t: arma_de[t] == a and vale(t), recoil) for a in usadas] if len(usadas) > 1 else []
+        x["por_arma"] = [parte(lambda t: arma_de[t] == a and vale(t), recoil, modo) for a in usadas] if len(usadas) > 1 else []
         return x
 
     nomes = list(dict.fromkeys(modo_de[t] for t in ticks if t in modo_de))
@@ -472,7 +549,7 @@ def separar(tiros, danos, mortes, minhas, vel, mira, modo_de, exercicio_de):
         por_modo.append({"modo": n, **x})
     # o acerto do treino inteiro só faz sentido onde há bots
     com_bots = any(n not in SEM_BOTS for n in nomes)
-    geral = com_armas((lambda t: modo_de.get(t) not in SEM_BOTS) if com_bots else lambda t: True)
+    geral = com_armas((lambda t: modo_de.get(t) not in SEM_BOTS) if com_bots else lambda t: True, modo=False)  # a resposta de um modo não se soma à de outro
     return {**geral, "minutos": round((ticks[-1] - ticks[0]) / 64 / 60, 1), "modos": por_modo}
 
 
@@ -495,21 +572,27 @@ def modos(tiros, minhas, vel):
     return saida, separar_aquecimento([t for t, m in saida.items() if m == "Aquecimento"], andou)
 
 
-def medir(tiros, danos, mortes, vel, mira, bot_parado):
+def medir(tiros, danos, mortes, vel, mira, bot_parado, sobra=frozenset()):
     """As medidas de um conjunto de tiros: [(tick, arma)], {tick: parte do corpo} e [(tick, morte)].
-    `bot_parado`: ticks das mortes em que o giro da mira pode ser medido."""
+    `bot_parado`: ticks das mortes em que o giro da mira pode ser medido.
+    `sobra`: tiros dados com o bot já morto; não tinham em quem acertar, então ficam fora do acerto e dos tiros por kill."""
+    toques = [0, 0, 0, 0]  # rajadas de 2 balas ou mais; 2ª bala com o bot vivo; dessas, as que acertaram; 2ª bala de sobra
     por_arma, por_bala, jeitos, esperas, juntas = {}, {n: [0, 0] for n, _ in BALAS}, {}, [], 0
     primeiros_rifle, ultimo, bala = [], (-999, ""), 0
     for t, arma in tiros:
         acertou = t in danos
-        x = por_arma.setdefault(arma, [0, 0])
+        x = por_arma.setdefault(arma, [0, 0, 0])  # tiros, acertos e tiros que valem
         x[0] += 1
         x[1] += acertou
+        x[2] += t not in sobra
         bala = bala + 1 if t - ultimo[0] <= PAUSA and arma == ultimo[1] else 1
         ultimo = t, arma
         y = por_bala[next(n for n, ate in BALAS if bala <= ate)]
-        y[0] += 1
+        y[0] += t not in sobra
         y[1] += acertou
+        if bala == 2:
+            for i, v in enumerate((True, t not in sobra, acertou, t in sobra)):
+                toques[i] += v
         if bala > 1 or arma not in VELOCIDADE:
             continue
         como, espera, duas = movimento(t, arma, vel)
@@ -527,7 +610,7 @@ def medir(tiros, danos, mortes, vel, mira, bot_parado):
     # os tiros desde a kill anterior são o que cada kill custou
     por_faixa, kills_arma, antes = {}, {}, -1
     for t, d in mortes:
-        custo = sum(antes < u <= t for u, _ in tiros)
+        custo = sum(antes < u <= t and u not in sobra for u, _ in tiros)
         antes = t
         hs = bool(d.get("headshot"))
         k = kills_arma.setdefault(_nome(d["weapon"]), [0, 0])
@@ -539,20 +622,21 @@ def medir(tiros, danos, mortes, vel, mira, bot_parado):
         f[2] += custo
 
     kills, n_tiros, total = len(mortes), len(tiros), sum(j[0] for j in jeitos.values())
+    valem = sum(t not in sobra for t, _ in tiros)
     acertos = sum(t in danos for t in {t for t, _ in tiros})
     esperas.sort()
     return {"tiros": n_tiros, "kills": kills,
-            "acerto": _pct(acertos, n_tiros), "hs": _pct(sum(k[1] for k in kills_arma.values()), kills),
-            "por_kill": round(n_tiros / kills, 1) if kills else None,
+            "acerto": _pct(acertos, valem), "hs": _pct(sum(k[1] for k in kills_arma.values()), kills),
+            "por_kill": round(valem / kills, 1) if kills else None,
             "arma": max(por_arma, key=lambda a: por_arma[a][0]),
             "parado": _pct(sum(primeiros_rifle), len(primeiros_rifle)),
             "cabeca": _pct(sum(h == 1 for h in danos.values()), len(danos)),
             "strafe_ms": round(esperas[len(esperas) // 2] * 1000 / 64) if esperas else None,
-            "juntas": juntas,
+            "juntas": juntas, "sobra": n_tiros - valem, "toques": toques,
             "chegada": passou_faltou(mira, [t for t, _ in tiros],
                                      [t for t, d in mortes if d.get("headshot") and t in bot_parado], vel),
             "movimentos": [[m, j[0], _pct(j[0], total), _pct(j[1], j[0]), _pct(j[2], j[0])] for m in MOVIMENTOS if (j := jeitos.get(m))],
-            "armas": [[a, x[0], _pct(x[1], x[0]), *(k := kills_arma.get(a, [0, 0]))[:1], _pct(k[1], k[0]), round(x[0] / k[0], 1) if k[0] else None]
+            "armas": [[a, x[0], _pct(x[1], x[2]), *(k := kills_arma.get(a, [0, 0]))[:1], _pct(k[1], k[0]), round(x[2] / k[0], 1) if k[0] else None]
                       for a, x in sorted(por_arma.items(), key=lambda i: -i[1][0])],
             "distancias": [[n, f[0], _pct(f[1], f[0]), round(f[2] / f[0], 1)] for n, _ in FAIXAS if (f := por_faixa.get(n))],
             "balas": [[n, b[0], _pct(b[1], b[0])] for n, b in por_bala.items() if b[0]],

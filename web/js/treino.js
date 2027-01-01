@@ -1,6 +1,6 @@
 // Tela Treino: o que as gravações e os totais do 5e_aimhub dizem, modo por modo e arma por arma.
 import { dataHora, esc, media, n, qtd, svg, tempo } from './util.js';
-import { cabecalho, explica, linhaDoTempo, medidor, tabela } from './blocos.js';
+import { cabecalho, explica, linhaDoTempo, medidor, recolhido, tabela } from './blocos.js';
 import { nomeArma, silhueta } from './armas.js';
 import { rotulo, termo } from './termos.js';
 import { GUIA } from './guia_treino.js';
@@ -18,16 +18,24 @@ const LIXO = svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>
 // um gráfico por medida, pulando os treinos em que ela não pôde ser calculada
 const graficos = (lista, medidas) => `<div class="colunas">${medidas.map(([k, titulo]) => {
   const com = lista.filter(x => x[k] !== null && x[k] !== undefined);
-  return com.length < 2 ? '' : linhaDoTempo(titulo, com.map(x => dataHora(x.quando).slice(0, 5)), com.map(x => +x[k].toFixed(1)));
+  return com.length < 2 ? '' : linhaDoTempo(titulo, com.map(x => dataHora(x.quando).slice(0, 5)), com.map(x => +x[k].toFixed(2)));
 }).join('')}</div>`;
 
 /** O próximo nome livre: gravar com um nome repetido escreve por cima da gravação que está no disco. */
 const proximoNome = nomes => `treino_${String(1 + Math.max(0, ...nomes.map(x => +(x.match(/^treino_(\d{1,4})(\.dem)?$/i)?.[1] ?? 0)))).padStart(2, '0')}`;
 const passo = (texto, comando) => `<li><span>${texto}</span><div class="comando"><code>${comando}</code><button data-copiar="${comando}">Copiar</button></div></li>`;
-const como = (nomes, aberto) => `<details class="mais" data-gravar${aberto ? ' open' : ''}><summary>Como gravar um treino</summary><div class="cx no-jogo gravar"><p class="nota">Cole cada comando no console do CS2, nesta ordem. Pode trocar de modo e de arma à vontade: o app separa tudo.</p>
-  <ol>${passo('No menu do CS2, antes de abrir o mapa', 'tv_enable 0; tv_enable_dynamic 1')}${passo('Com o 5e_aimhub aberto há 1 minuto', 'tv_delay 0; tv_enable 1')}
-  ${passo('10 segundos depois, para começar a gravar', `tv_record ${proximoNome(nomes)}`)}${passo('Ao terminar, ainda no mapa', 'tv_stoprecord')}</ol>
-  <p class="nota">Ao começar, precisa aparecer "Recording SourceTV replay" no console. Durante a gravação, não recarregue o mapa nem troque de lado: a gravação para. A leitura começa sozinha depois que você fecha o CS2.</p></div></details>
+const aMao = nomes => `<p class="nota">Cole cada comando no console do CS2, nesta ordem.</p>
+  <ol>${passo('No menu do CS2, antes de abrir o mapa', 'tv_enable 0; tv_enable_dynamic 1')}${passo('No 5e_aimhub, 5 segundos depois de entrar no round', 'tv_delay 0; tv_enable 1')}
+  ${passo('Logo depois, para começar a gravar', `tv_record ${proximoNome(nomes)}`)}</ol>
+  <p class="nota">Precisa aparecer "Recording SourceTV replay" no console. Para terminar, saia do mapa.</p>`;
+const CUIDADO = '<b>Quer mais bots?</b> Mude a quantidade, saia do mapa e abra de novo: ele guarda sua escolha. Se bots entrarem durante a gravação, ela para e o resto do treino se perde.';
+/** `automatica`: true ou false; null quando o app não sabe onde está o CS2 e só dá para gravar à mão. */
+const como = (nomes, aberto, automatica) => `<details class="mais" data-gravar${aberto ? ' open' : ''}><summary>Como gravar um treino${automatica ? ' · gravação automática ligada' : ''}</summary><div class="cx no-jogo gravar">${
+  automatica === null ? aMao(nomes) : `<div class="entre"><h3>Gravação automática: ${automatica ? 'ligada' : 'desligada'}</h3><button class="${automatica ? '' : 'principal'}" data-gravar-sozinho="${automatica ? '' : '1'}">${automatica ? 'Desligar' : 'Ligar'}</button></div>
+  ${automatica ? `<ol class="passos-gravar"><li>Abra o 5e_aimhub no CS2.</li><li>Espere aparecer no chat "[Analisador] Gravando o treino", uns 7 segundos depois de entrar no round.</li><li>Treine o quanto quiser e saia do mapa.</li></ol>`
+    : '<p>Ligue para o CS2 gravar sozinho cada treino no 5e_aimhub, sem digitar nada. O app cria dois arquivos pequenos na pasta de configurações do jogo; ao desligar, ele os apaga.</p>'}`}
+  <p>${CUIDADO}</p><p class="nota">A leitura começa sozinha depois que você fecha o CS2.${automatica ? ' Deixe o Analisador aberto, ou abra-o entre um treino e outro: sem isso, o treino seguinte grava por cima do anterior.' : ''}</p>
+  ${automatica === false ? recolhido('gravar-a-mao', 'Gravar pelo console', aMao(nomes)) : ''}</div></details>
   <details class="mais"><summary>Como acompanhar treinos sem gravação</summary><div class="dica">
   1. Treine um modo por vez no 5e_aimhub e feche o mapa entre um e outro: cada vez que o mapa abre conta como um treino.<br>
   2. Deixe o Analisador aberto. Treinos feitos com ele fechado são somados numa linha só.<br>
@@ -100,18 +108,45 @@ function controleDoRecuo(g) {
     ${explica('A gravação traz para onde a arma apontava em cada bala, já com o recuo. O app mede o ângulo entre cada bala e a primeira da rajada. Vale para alvo parado: se você mudou de alvo no meio da rajada, o número sobe. A dispersão, que é sorteada pelo jogo, não entra.')}</div></div>`;
 }
 
+/** Do bot aparecer até a kill, em três marcas. */
+function tempoDeResposta(g) {
+  const r = g.resposta;
+  if (!r) return '';
+  const marcas = [['Mouse começa a andar', r.mouse], ['Primeiro tiro', r.tiro], ['Kill', r.kill]].filter(x => x[1]).map(([nome, ms]) => [nome, ms / 1000, '']);
+  const giros = r.giros.filter(x => x[1] >= POUCOS);
+  return `<div class="cx"><h3>Seu tempo de resposta</h3><p class="nota">Contado do instante em que o bot aparece. Barra menor é melhor.</p>${barras(marcas, 2, ' s')}
+    ${r.mouse ? `<p class="nota">Você reage em ${segundos(r.mouse)} e leva mais ${segundos(r.tiro - r.mouse)} para mirar e atirar.</p>` : ''}
+    <p class="nota">Em 1 de cada 4 kills, você leva ${segundos(r.lento)} ou mais.</p>
+    ${giros.length > 1 ? `<h3>Tempo até a kill, pelo tamanho do giro</h3>${barras(giros.map(([nome, q, ms]) => [nome, ms / 1000, qtd(q, 'kill')]), 2, ' s')}` : ''}
+    ${explica(`São os valores do meio: metade das vezes você foi mais rápido, metade mais lento. ${g.modo === 'Flick' ? 'No Flick, o bot aparece quando o mapa toca o sino.' : 'No Aquecimento, o bot pode aparecer nas suas costas, e o tempo para encontrá-lo também entra.'} A reação do mouse só é medida quando ele estava parado na hora em que o bot apareceu. A gravação marca o tempo de 0,016 em 0,016 s.`)}</div>`;
+}
+
+/** Quem dá dois tiros ou mais: o segundo ajudou ou o bot já estava morto? */
+function segundoTiro(g) {
+  const [q, vivo, pegou, sobrou] = g.toques ?? [];
+  if (!(q >= MEDIDAS_MINIMAS)) return '';
+  const linha = (nome, v, cor) => `<span style="--c:var(${cor})">${nome}: <b>${v}</b></span>`;
+  const partes = [['certo', pegou], ['falta', vivo - pegou], ['sobrou', sobrou]];
+  return `<div class="cx"><h3>O segundo tiro ajudou?</h3><p class="nota">Nas ${q} vezes em que você deu dois tiros ou mais seguidos.</p>
+    <div class="chegada"><div class="partes" role="img" aria-label="Acertou ${pegou}, errou ${vivo - pegou}, bot já morto ${sobrou}">${partes.map(([classe, v]) => v ? `<i class="${classe}" style="flex:${v}">${100 * v / q >= 12 ? pc(100 * v / q) : ''}</i>` : '').join('')}</div></div>
+    <div class="chaves">${linha('Acertou', pegou, '--bom')}${linha('Errou', vivo - pegou, '--adversario')}${linha('O bot já estava morto', sobrou, '--texto-2')}</div>
+    ${vivo >= MEDIDAS_MINIMAS ? `<p class="nota">Com o bot ainda vivo, o segundo tiro pegou em ${pegou} de ${vivo} vezes (${pc(100 * pegou / vivo)}).</p>` : ''}
+    ${explica('Tiros dados depois que o bot morreu, antes de o próximo aparecer, não contam no acerto nem nos tiros por kill: não havia em quem acertar.')}</div>`;
+}
+
 function detalhes(g) {
   if (g.acerto === null) return g.recuo || g.modo === 'Recoil' ? controleDoRecuo(g) : '';
   const varios = (lista, f) => { const l = lista.filter(x => x[1] >= POUCOS); return l.length > 1 ? l.map(f).join('') : ''; }, longes = g.distancias.filter(d => d[1] >= POUCOS);
   const strafe = g.strafe_ms !== null && (g.movimentos.find(m => m[0] === 'Counter-strafe')?.[1] ?? 0) >= 5;
-  return `<div class="colunas soltas">${chegada(g)}
-    ${caixa('Acerto conforme o movimento', 'Primeiro tiro de cada rajada, conforme você se movia na hora.', varios(g.movimentos, ([nome, q, , acerto]) => medidor(MOVIMENTO[nome] ?? rotulo(nome), acerto, qtd(q, 'tiro'))),
-    `${strafe ? `<p class="nota">No counter-strafe, você atira ${segundos(g.strafe_ms)} depois de ficar preciso.</p>` : ''}${explica('Calculado pelas suas teclas, com erro possível em cerca de 1 a cada 7 tiros.')}`)}
-    ${caixa('Onde você acertou', 'De todos os tiros que pegaram no bot.', varios(g.partes, ([p, q, x]) => medidor(p, x, qtd(q, 'tiro'))))}
-    ${caixa('Acerto em cada bala da rajada', 'Mostra se vale continuar atirando ou soltar o botão.', varios(g.balas, ([b, t, a]) => medidor(b, a, qtd(t, 'tiro'))))}
+  const movimento = caixa('Acerto conforme o movimento', 'Primeiro tiro de cada rajada, conforme você se movia na hora.', varios(g.movimentos, ([nome, q, , acerto]) => medidor(MOVIMENTO[nome] ?? rotulo(nome), acerto, qtd(q, 'tiro'))),
+    `${strafe ? `<p class="nota">No counter-strafe, você atira ${segundos(g.strafe_ms)} depois de ficar preciso.</p>` : ''}${explica('Calculado pelas suas teclas, com erro possível em cerca de 1 a cada 7 tiros.')}`);
+  const resto = `${segundoTiro(g)}${chegada(g)}${caixa('Onde você acertou', 'De todos os tiros que pegaram no bot.', varios(g.partes, ([p, q, x]) => medidor(p, x, qtd(q, 'tiro'))))}
+    ${caixa('Acerto em cada bala da rajada', 'Só tiros com o bot vivo. Mostra se vale continuar atirando ou soltar o botão.', varios(g.balas, ([b, t, a]) => medidor(b, a, qtd(t, 'tiro'))))}
     ${caixa('Tiros por kill em cada distância', 'Barra menor é melhor.', longes.length > 1 ? barras(longes.map(([d, k, , c]) => [d, c, qtd(k, 'kill')]), 1, '') : '',
     explica('Distância do bot em cada kill. Tiros errados não têm distância; eles contam na kill seguinte.'))}
-    ${g.armas.length > 1 ? `<div class="cx"><h3>Cada arma que você usou</h3>${tabela(['Arma', 'Tiros', 'Acerto', 'Kills', 'Headshot', 'Tiros/kill'], g.armas.map(([a, t, ac, k, h, c]) => [nomeArma(a), t, pc(ac), k, pc(h), n(c, 1)]))}</div>` : ''}</div>`;
+    ${g.armas.length > 1 ? `<div class="cx"><h3>Cada arma que você usou</h3>${tabela(['Arma', 'Tiros', 'Acerto', 'Kills', 'Headshot', 'Tiros/kill'], g.armas.map(([a, t, ac, k, h, c]) => [nomeArma(a), t, pc(ac), k, pc(h), n(c, 1)]))}</div>` : ''}`;
+  const vista = tempoDeResposta(g) + movimento;
+  return `${vista && `<div class="colunas soltas">${vista}</div>`}${recolhido('mais-numeros', 'Ver mais números: onde você acertou, rajada, distância e armas', resto.trim() && `<div class="colunas soltas">${resto}</div>`)}`;
 }
 
 /** O que os números deste treino pedem para corrigir primeiro: no máximo três, como [assunto, frase]. */
@@ -158,7 +193,8 @@ function principais(g, antes) {
   return `<div class="fila">${cartao('Acerto', g.acerto, 0, '%', 'De cada 100 tiros, quantos pegaram no bot.', 'acerto')}
     ${cartao(termo('hs', 'Kills na cabeça'), g.hs, 0, '%', 'Das suas kills, quantas foram headshot.', 'hs')}
     ${cartao(termo('porkill', 'Tiros por kill'), g.por_kill, 1, '', 'Quantas balas cada kill custou. Menor é melhor.', 'por_kill', true)}
-    ${cartao(termo('ritmo', 'Kills por minuto'), g.ritmo, 0, '', `${qtd(g.kills, 'kill')} em ${tempo(g.minutos)}.`, 'ritmo')}</div>`;
+    ${cartao(termo('ritmo', 'Kills por minuto'), g.ritmo, 0, '', `${qtd(g.kills, 'kill')} em ${tempo(g.minutos)}.`, 'ritmo')}
+    ${g.resposta ? cartao('Tempo até a kill', g.resposta.kill / 1000, 2, ' s', 'Do bot aparecer até ele morrer. Menor é melhor.', '', true, x => x.resposta && x.resposta.kill / 1000) : ''}</div>`;
 }
 
 // ---- escolha do que ver
@@ -171,7 +207,7 @@ function recorte(g, { modo, exercicio, arma }) {
   let x = modo ? g.modos?.find(m => m.modo === modo) : g;
   if (x && exercicio) x = x.exercicios?.find(e => e.modo === exercicio);
   if (x && arma && !(x.armas.length === 1 && x.arma === arma)) x = x.por_arma?.find(a => a.arma === arma);
-  return x ? { ...x, quando: g.quando, arquivo: g.arquivo, sens: g.sens, erro: x.chegada?.q >= MEDIDAS_MINIMAS ? x.chegada.erro : null, desvio: x.recuo?.desvio, corpo: x.recuo?.corpo?.[0][1] } : null;
+  return x ? { ...x, quando: g.quando, arquivo: g.arquivo, sens: g.sens, erro: x.chegada?.q >= MEDIDAS_MINIMAS ? x.chegada.erro : null, desvio: x.recuo?.desvio, corpo: x.recuo?.corpo?.[0][1], ate_kill: x.resposta && x.resposta.kill / 1000, reacao: x.resposta?.mouse ? x.resposta.mouse / 1000 : null } : null;
 }
 
 /** Uma correção de cada modo, começando pelo mais treinado e sem repetir o assunto enquanto der. */
@@ -237,7 +273,7 @@ export function treinoNoInicio(t, parado = null) {
   const falta = strafe - parado, barra = (nome, v) => `<div class="treino-partida"><span>${nome}</span><div class="trilho"><i style="width:${v}%"></i></div><b>${n(v, 0, '%')}</b></div>`;
   const naPartida = strafe === null || parado === null ? '' : cartao('Parar antes de atirar de rifle', `${barra('No treino', strafe)}${barra('Na partida', parado)}<p>${
     falta >= 10 ? 'Você já sabe parar. Falta fazer isso na partida, antes do primeiro tiro.' : falta <= -10 ? 'Na partida você para mais do que no treino. Capriche no counter-strafe.' : 'O que você treina está aparecendo na partida.'}</p>`);
-  const gravar = g ? '' : cartao('Veja mais do seu treino', `<p>Grave um treino no mapa 5e_aimhub para o app medir cada modo. São 4 comandos, prontos para copiar.</p>${botaoTreino('Como gravar', 'como')}`);
+  const gravar = g ? '' : cartao('Veja mais do seu treino', `<p>Grave um treino no mapa 5e_aimhub para o app medir cada modo. Dá para ligar a gravação automática com um clique.</p>${botaoTreino('Como gravar', 'como')}`);
   return `<div class="entre"><h2>Seu treino</h2>${botaoTreino('Abrir Treino', '')}</div><div data-treinar>${oQueTreinar(null, t)}</div><div class="treino-inicio">${rotina}${gravado}${naPartida}${gravar}</div>`;
 }
 
@@ -255,9 +291,9 @@ function modosDoTreino(g) {
 
 function evolucao(iguais, nome) {
   if (iguais.length < 2) return '';
-  return `<h2>Sua evolução: ${nome}</h2>${graficos(iguais, [['corpo', 'Balas no corpo a 10 m (%)'], ['desvio', 'Distância do 1º tiro em graus (menor é melhor)'], ['acerto', 'Acerto %'], ['por_kill', 'Tiros por kill (menor é melhor)'], ['hs', 'Headshot %'], ['erro', 'Erro da mira em graus (menor é melhor)']])}
-    <details class="mais"><summary>Ver em tabela</summary>${tabela(['Data', 'Gravação', 'Arma', 'Sensibilidade', 'Tempo', 'Kills', 'Headshot', 'Parado', 'Acerto', 'Erro da mira'], iguais.toReversed().map(x =>
-    [dataHora(x.quando), x.arquivo.replace(/\.dem$/i, ''), nomeArma(x.arma), x.sens ? n(x.sens, 2) : '–', tempo(x.minutos), x.kills, pc(x.hs), pc(x.parado), pc(x.acerto), n(x.erro, 1, '°')]))}
+  return `<h2>Sua evolução: ${nome}</h2>${graficos(iguais, [['corpo', 'Balas no corpo a 10 m (%)'], ['desvio', 'Distância do 1º tiro em graus (menor é melhor)'], ['acerto', 'Acerto %'], ['por_kill', 'Tiros por kill (menor é melhor)'], ['hs', 'Headshot %'], ['ate_kill', 'Tempo até a kill em segundos (menor é melhor)'], ['reacao', 'Reação do mouse em segundos (menor é melhor)'], ['erro', 'Erro da mira em graus (menor é melhor)']])}
+    <details class="mais"><summary>Ver em tabela</summary>${tabela(['Data', 'Gravação', 'Arma', 'Sensibilidade', 'Tempo', 'Kills', 'Headshot', 'Parado', 'Acerto', 'Erro da mira', 'Até a kill'], iguais.toReversed().map(x =>
+    [dataHora(x.quando), x.arquivo.replace(/\.dem$/i, ''), nomeArma(x.arma), x.sens ? n(x.sens, 2) : '–', tempo(x.minutos), x.kills, pc(x.hs), pc(x.parado), pc(x.acerto), n(x.erro, 1, '°'), n(x.ate_kill, 2, ' s')]))}
     <p class="nota">Compare treinos com a mesma arma. A sensibilidade é a que estava no CS2 quando a gravação foi lida.</p></details>`;
 }
 
@@ -273,6 +309,7 @@ function gravado(gravacoes, visto) {
   const iguais = gravacoes.map(o => recorte(o, pe)).filter(Boolean), antes = iguais.filter(o => o.quando < g.quando && o.arma === x.arma).at(-1);
   return `<div class="cx capa-treino"><div><small>${g === gravacoes.at(-1) ? 'Último treino gravado' : 'Treino gravado'}</small><h2>${dataHora(g.quando)}</h2><p>${semDem(g.arquivo)} · ${tempo(g.minutos)}${g.sens ? ` · ${termo('sens', 'sensibilidade')} ${n(g.sens, 2)}` : ''}</p></div>
       <div class="armas-treino">${g.armas.slice(0, 5).map(([a, t]) => `<span>${silhueta(a, 'icone')}<small>${nomeArma(a)}<br>${qtd(t, 'tiro')}</small></span>`).join('')}</div></div>
+    ${g.cortada ? `<div class="dica" role="note"><b>Esta gravação parou antes do fim.</b> Ela tem ${tempo(g.duracao / 60)} de um treino de ${tempo(g.aberta / 60)}; os números são só dessa parte. ${CUIDADO}</div>` : ''}
     ${g.modos?.length ? botoes('modo', [['', 'Treino inteiro'], ...g.modos.map(m => [m.modo, esc(m.modo)])], pe.modo, 'Modo do treino') : ''}
     ${exercicios.length > 1 ? botoes('exercicio', [['', 'Todo o aquecimento'], ...exercicios.map(e => [e.modo, e.modo])], pe.exercicio, 'Exercício do aquecimento', 'menor') : ''}
     ${armas.length ? botoes('arma', [['', 'Todas as armas'], ...armas.map(a => [a.arma, esc(nomeArma(a.arma))])], pe.arma, 'Arma', 'menor') : ''}
@@ -298,11 +335,12 @@ function lista(sessoes, gravacoes, modos, apagando, aberto) {
         <button class="perigo" ${fazer} data-dados="${esc(JSON.stringify(dados))}">Apagar treino</button><button data-apagar-treino="">Cancelar</button></div>`
       : `<div class="fazer">${g ? `<button data-treino-campo="arquivo" data-treino-valor="${esc(g.arquivo)}" aria-pressed="${g.arquivo === aberto}">${g.arquivo === aberto ? 'Aberto acima' : 'Ver'}</button>` : escolhaDeModo(s, modos)}
         <button class="so-ic" ${fazer} title="Apagar treino" aria-label="Apagar o treino de ${esc(dataHora(quando))}">${LIXO}</button></div>`;
-    return `<li><div><b>${dataHora(quando)}</b><small>${g ? `${semDem(g.arquivo)} · gravado` : `sem gravação${s.juntas > 1 ? ` · ${s.juntas} treinos somados` : ''}${s.sem_dispersao ? ` · ${termo('dispersao', 'dispersão')} desligada` : ''}`}</small></div>
+    return `<li><div><b>${dataHora(quando)}</b><small>${g ? `${semDem(g.arquivo)} · gravado${g.cortada ? ' só em parte' : ''}` : `sem gravação${s.juntas > 1 ? ` · ${s.juntas} treinos somados` : ''}${s.sem_dispersao ? ` · ${termo('dispersao', 'dispersão')} desligada` : ''}`}</small></div>
       <div><b>${tempo(x.minutos)}</b><small>${qtd(x.tiros, 'tiro')}</small></div><div><b>${pc(x.acerto)}</b><small>de acerto</small></div><div><b>${n(x.por_kill, 1)}</b><small>tiros por kill</small></div>
       <div class="o-que">${g ? esc(g.modos?.map(m => m.modo).join(', ') || '') : ''}<small>${g ? g.armas.slice(0, 3).map(a => nomeArma(a[0])).join(', ') : x.arma ? nomeArma(x.arma) : ''}</small></div>${acao}</li>`;
   };
-  return `<h2>Seus treinos</h2><ul class="lista-treinos">${itens.map(linha).join('')}</ul>`;
+  return `<h2>Seus treinos</h2><ul class="lista-treinos">${itens.slice(0, 5).map(linha).join('')}</ul>${
+    recolhido('treinos', `Treinos mais antigos (${itens.length - 5})`, itens.length > 5 && `<ul class="lista-treinos">${itens.slice(5).map(linha).join('')}</ul>`, itens.slice(5).some(i => i.id === apagando))}`;
 }
 
 /** Evolução dos treinos sem gravação, que dependem do modo marcado: acerto parado e em rajada não são a mesma medida. */
@@ -315,12 +353,12 @@ function porModo(sessoes, modos) {
 }
 
 /** `visto`: {arquivo, modo, exercicio, arma} escolhidos nos botões e `gravar`, se as instruções estão abertas; `apagando`: a linha da lista que espera confirmação. */
-export function treino({ total, sessoes = [], gravacoes = [], modos = [], csgo = '' }, { lendo, erros, arquivos = [] }, visto = {}, apagando = null, aviso = '') {
+export function treino({ total, sessoes = [], gravacoes = [], modos = [], csgo = '' }, { lendo, erros, arquivos = [], automatica = null }, visto = {}, apagando = null, aviso = '') {
   if (!csgo) return '<div class="dica">Primeiro defina seu jogador padrão: abra uma partida, escolha seu nome na barra lateral e clique em "Definir como padrão".</div>';
   const avisos = (lendo ? '<div class="dica">Lendo uma gravação de treino...</div>' : '') + erros.map(([arq, erro]) => `<p class="nota erro">Não consegui ler ${esc(arq)}: ${esc(erro)}</p>`).join('');
   const aberto = (gravacoes.find(x => x.arquivo === visto.arquivo) ?? gravacoes.at(-1))?.arquivo;
   const vazio = `<div class="dica">${total ? `Até agora: ${n(total.tiros)} tiros, ${n(total.kills)} kills e ${n(total.acerto, 0, '%')} de acerto em ${total.sessoes} sessões. O mapa só guarda essa soma. Seu próximo treino já aparece separado aqui.`
     : 'Nenhum treino salvo no 5e_aimhub com esta conta.'}</div>`;
-  return `${cabecalho('Treino', 'Seus treinos no mapa 5e_aimhub: o que você treinou, como foi e o que melhorar.')}${como([...gravacoes.map(g => g.arquivo), ...arquivos.map(a => a.nome)], visto.gravar)}${avisos}${gravacoes.length ? gravado(gravacoes, visto) : ''}
+  return `${cabecalho('Treino', 'Seus treinos no mapa 5e_aimhub: o que você treinou, como foi e o que melhorar.')}${como([...gravacoes.map(g => g.arquivo), ...arquivos.map(a => a.nome)], visto.gravar, automatica)}${avisos}${gravacoes.length ? gravado(gravacoes, visto) : ''}
     ${lista(sessoes, gravacoes, modos, apagando, aberto) || vazio}<p class="nota erro" role="alert">${esc(aviso)}</p>${porModo(sessoes, modos)}`;
 }

@@ -4,7 +4,7 @@ import math
 import statistics
 from functools import lru_cache
 
-from motor import dicas
+from motor import dicas, granadas
 
 CEDO = 25  # segundos, como no Raio-X
 # chave: (nome, unidade, casas, se menor é melhor, amostra mínima no conjunto, amostra mínima na partida)
@@ -20,6 +20,7 @@ PONTOS = {
     "cegar": ("Adversários cegados por flash", "", 2, False, 20, 4),
     "aliado": ("Companheiros cegados por flash", "", 2, True, 20, 4),
     "dano": ("Dano de granada por round", "", 1, False, 60, 12),
+    "smoke": ("Smokes que caem no ponto certo", "%", 0, False, 20, 3),
 }
 # chave: (título da sugestão, como aparece entre os pontos fortes, dica para o jogo, treinos, para onde o botão leva)
 DICAS = {
@@ -38,13 +39,15 @@ DICAS = {
     "vingada": ("Jogue onde alguém possa vingar você", "Mortes vingadas pelo time", "Antes de disputar, confira no radar se há um companheiro por perto.",
                 ["Com um amigo: um entra e o outro vem logo atrás. Troquem a ordem a cada round."], "raiox:2"),
     "sobra": ("Use as granadas antes de morrer", "Granadas usadas antes de morrer", "Jogue pelo menos uma granada antes do primeiro duelo. Granada na mão quando você morre é dinheiro perdido.",
-              ["Mapa vazio: aprenda 2 granadas que dê para jogar logo na saída da base (5 min)."], "raiox:3"),
+              ["Tela Mapas, em Suas granadas: aprenda 2 smokes que dê para jogar logo na saída da base (5 min)."], "granadas:"),
     "cegar": ("Faça a flash cegar mais", "Flashes que cegam", "Jogue a flash para estourar na frente do adversário, logo antes de alguém do time aparecer.",
               ["Mapa vazio: 3 flashes que estourem assim que passam do canto, sem dar tempo de virar o rosto (5 min)."], "raiox:3"),
     "aliado": ("Pare de cegar o seu time", "Poucos companheiros cegados", "Avise antes de jogar a flash, e não jogue por cima de quem já está disputando o ângulo.",
                ["No replay 2D, veja onde estavam os companheiros quando suas flashes estouraram."], "raiox:3"),
     "dano": ("Machuque mais com as granadas", "Dano de granada", "Jogue a HE e o molotov onde o time acabou de ver alguém.",
              ["Mapa vazio: 2 molotovs para os cantos em que o adversário mais fica (5 min)."], "raiox:3"),
+    "smoke": ("Acerte mais as suas smokes", "Smokes no ponto certo", "Antes de jogar, encoste no lugar exato e só solte depois de achar o ponto da mira. Com pressa, ela abre buraco.",
+              ["Tela Mapas, em Suas granadas: escolha a smoke que mais foge do ponto e acerte 5 seguidas no mapa vazio (5 min)."], "granadas:"),
 }
 # dica para o jogo das medidas do Raio-X; os treinos delas estão em raiox.TREINOS
 NO_JOGO = {
@@ -58,7 +61,7 @@ NO_JOGO = {
     "granadas": "Antes de jogar, saiba para quê: cegar alguém, tirar a visão ou segurar a passagem. Sem motivo, guarde.",
 }
 GRUPOS = [("Mira", ("parado", "inicio", "recuo", "mira", "reacao", "hs")), ("Duelos", ("perto", "media", "longe", "multi", "abertura")),
-          ("Posição e time", ("lugar", "lado", "primeira", "cedo", "gratis", "vingada", "troca", "compras")), ("Granadas", ("granadas", "sobra", "cegar", "aliado", "dano"))]
+          ("Posição e time", ("lugar", "lado", "primeira", "cedo", "gratis", "vingada", "troca", "compras")), ("Granadas", ("granadas", "sobra", "cegar", "aliado", "dano", "smoke"))]
 
 
 @lru_cache(maxsize=64)
@@ -78,7 +81,11 @@ def _da_partida(pasta):
                 if sid in faixas:
                     faixas[sid][faixa][0] += ganhou
                     faixas[sid][faixa][1] += 1
-    return {j["sid"]: {**faixas[j["sid"]], "cedo": cedo[j["sid"]], "multi": (100 * sum(j[f"m{i}"] for i in range(2, 6)), j["rounds"]),
+    try:
+        smokes = granadas.no_ponto(pasta)
+    except (OSError, ValueError, KeyError):  # sem os rounds, os outros pontos continuam valendo
+        smokes = {}
+    return {j["sid"]: {"smoke": smokes.get(j["sid"], (0, 0)), **faixas[j["sid"]], "cedo": cedo[j["sid"]], "multi": (100 * sum(j[f"m{i}"] for i in range(2, 6)), j["rounds"]),
                        "primeira": (100 * j["abertura_perdida"], j["rounds"]), "vingada": (100 * j["mortes_trocadas"], j["mortes"]),
                        "sobra": (j["util"]["perdidas"], j["mortes"]), "cegar": (j["util"]["cegados"], j["util"]["flashes"]),
                        "aliado": (j["util"]["aliados_cegados"], j["util"]["flashes"]), "dano": (j["dano_util"], j["rounds"])} for j in p["jogadores"]}

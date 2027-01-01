@@ -6,7 +6,7 @@ Só entra o que se repete: a conta é do conjunto das últimas partidas, e o pro
 import statistics
 import time
 from collections import Counter
-from motor import consistencia, dicas, historico, perfil, pontos, raiox
+from motor import consistencia, dicas, granadas, historico, perfil, pontos, raiox
 
 MINIMO = .3      # peso abaixo disso é diferença pequena demais para virar sugestão
 QUANTAS = 4
@@ -114,8 +114,8 @@ def nota_do_lado(partidas, lado):
 
 
 def _mapas_ruins(kills, mortes):
-    """[mapa, quantos lugares para rever], do mapa com o pior lugar em diante; os lugares ficam na tela Mapas."""
-    return [list(x) for x in Counter(mapa for mapa, _ in dicas.piores(kills, mortes)).items()]
+    """[mapa, quantos lugares para rever], do mapa com o pior lugar em diante; como na tela Mapas, TR e CT contam separados."""
+    return [list(x) for x in Counter(mapa for mapa, *_ in dicas.piores(kills, mortes)).items()]
 
 
 def _do_jogo(partidas, vantagem_ct):
@@ -148,7 +148,7 @@ def _do_jogo(partidas, vantagem_ct):
         caiu = [d for o, d in duelos if not d["matou"] and (o, d["lugar"]) == pior]
         lado = dicas.lado_das_mortes(caiu)
         de_que_lado = f"{'todas' if all(d['lado'] == lado for d in caiu) else 'a maioria'} jogando de {dicas.LADOS[lado]}" if lado else "tanto de TR quanto de CT"
-        yield {"peso": (m - k) / (m + k) ** .5 / 2, "chave": "lugar", "eu": mapa, "mapas": _mapas_ruins(kills, mortes), "treino": ["Mapa vazio: passe por esse lugar com a mira em cada canto de onde já atiraram em você (5 min)."],
+        yield {"peso": (m - k) / (m + k) ** .5 / 2, "chave": "lugar", "eu": mapa, "mapas": _mapas_ruins(*(Counter((m, d["lugar"], d["lado"]) for m, d in duelos if d["matou"] == v and d["lugar"] and d["lado"] in dicas.LADOS) for v in (True, False))), "treino": ["Mapa vazio: passe por esse lugar com a mira em cada canto de onde já atiraram em você (5 min)."],
                "titulo": f"{mapa}, {dicas.lugar(pior[1], pior[0])}: jogue de outro jeito", "vezes": vezes,
                "barras": _barras(("Suas kills ali", k, str(k), "bom"), ("Suas mortes ali", m, str(m), "ruim")),
                "porque": f"No mapa {mapa}, você perde mais duelos neste lugar: {dicas.lugar(pior[1], pior[0])}, com {dicas._s(k, 'kill')} e {m} mortes, {de_que_lado}. Você morreu mais do que matou ali {_em_quantas(vezes)} desse mapa.",
@@ -261,6 +261,13 @@ def montar(analises, sid, conjunto=CONJUNTO):
         candidatas.append(_candidata(k, titulo, nome, peso, meu, deles, quem, vezes, pontos.texto, menor, [jogo], treino, ir))
         if peso <= -MINIMO:
             fortes.append((peso, f"{forte}: {pontos.texto(k, meu)}"))
+    # granada se treina pelo nome: a smoke que mais foge do ponto, o lugar de onde a flash mais falha
+    de_granada = {"granadas": "", "smoke": "smoke", "sobra": "smoke", "cegar": "cegar", "aliado": "aliado"}
+    if any(c["chave"] in de_granada for c in candidatas):
+        alvos = granadas.alvos(analises[:conjunto], sid)
+        for c in candidatas:
+            if c["chave"] in de_granada and any(alvos.values()):
+                c["treino"] = granadas.treinos(de_granada[c["chave"]], alvos)
     lista = []
     for c in sorted(candidatas, key=lambda c: -c["peso"]):
         # no máximo duas de mira: a lista precisa caber num treino e num jogo

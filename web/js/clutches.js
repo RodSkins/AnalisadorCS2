@@ -1,6 +1,6 @@
 // Aba Clutches da partida: quem ficou sozinho no fim do round e no que deu (motor/clutches.py).
 import { dataHora, esc, n, nomeMapa, qtd, relogio } from './util.js';
-import { medidor } from './blocos.js';
+import { medidor, recolhido } from './blocos.js';
 import { termo } from './termos.js';
 
 const LADO = { 2: ['tr', 'TR'], 3: ['ct', 'CT'] };
@@ -33,13 +33,13 @@ export function clutches({ p, eu }, dela, lado = 0) {
     return `<div class="cx"><h2 class="${t === eu.time ? 'meu' : 'dele'}">${t === eu.time ? 'Seu time' : 'Adversários'}</h2>
       ${l.length ? `<div class="entre"><b class="bom">${qtd(g, 'ganho')}</b><span>${guardou ? `<b class="medio">${qtd(guardou, 'guardado')}</b> · ` : ''}<b class="ruim">${qtd(perdeu, 'perdido')}</b></span></div>
       <div class="divisao"><i class="v-bom" style="flex:${g}"></i><i class="v-medio" style="flex:${guardou}"></i><i class="v-ruim" style="flex:${perdeu}"></i></div>
-      <p class="nota">${n(100 * g / l.length, 0, '%')} ganhos. Depois de ficarem sozinhos, os jogadores fizeram ${qtd(l.reduce((s, c) => s + c.kills, 0), 'kill')}.</p>` : ''}
-      ${jogadores.map(x => `<div class="clutches-de ${x === eu ? 'eu' : ''}"><b title="${esc(x.nome)}">${esc(x.nome)}</b><div>${de[x.sid].map(c => cartao(c, x.nome)).join('') || '<span class="suave">nenhum</span>'}</div></div>`).join('')}</div>`;
+      <p class="nota">${n(100 * g / l.length, 0, '%')} ganhos. Depois de ficarem sozinhos, os jogadores fizeram ${qtd(l.reduce((s, c) => s + c.kills, 0), 'kill')}.</p>` : '<p class="nota">Ninguém ficou sozinho contra o outro time.</p>'}
+      ${recolhido(`clutches-${t === eu.time ? 'meus' : 'deles'}`, 'Ver os clutches de cada jogador', jogadores.map(x => `<div class="clutches-de ${x === eu ? 'eu' : ''}"><b title="${esc(x.nome)}">${esc(x.nome)}</b><div>${de[x.sid].map(c => cartao(c, x.nome)).join('') || '<span class="suave">nenhum</span>'}</div></div>`).join(''))}</div>`;
   };
   const meus = de[eu.sid], g = ganhos(meus);
   return `<div class="entre"><h2>${termo('clutch', 'Clutches')} da partida: ${meus.length ? `você ganhou ${g} de ${meus.length}` : 'você não ficou sozinho em nenhum'}</h2>
     <div class="escolha" role="group" aria-label="Lado">${[[0, 'TR e CT'], [2, 'De TR'], [3, 'De CT']].map(([k, nome]) => `<button data-lado-clutch="${k}" aria-pressed="${k === lado}">${nome}</button>`).join('')}</div></div>
-    <p class="nota">Cada cartão é uma vez em que um jogador ficou sozinho contra um ou mais adversários. "Guardou" é quem perdeu o round, mas saiu vivo com a arma. Clique para ver no replay.</p>
+    ${meus.length ? `<div class="meus-clutches">${meus.map(c => cartao(c, eu.nome)).join('')}</div>` : ''}<p class="nota">Cada cartão é uma vez em que você ficou sozinho contra um ou mais adversários. "Guardou" é quem perdeu o round, mas saiu vivo com a arma. Clique para ver no replay.</p>
     <div class="colunas">${time(eu.time)}${time(1 - eu.time)}</div><div data-geral></div>`;
 }
 

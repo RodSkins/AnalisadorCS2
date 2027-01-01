@@ -8,6 +8,8 @@ import { detalhes } from './detalhes.js';
 import { oQueTreinar, treino } from './treino.js';
 import { armasDaPartida, arsenal } from './arsenal.js';
 import { escolherAba, montarRaiox } from './raiox.js';
+import { guardarAberto, recolhido } from './blocos.js';
+import { balancoDeGranadas, granadasDaPartida, minhasGranadas, resumoGranadas } from './granadas.js';
 import { mapas } from './mapas.js';
 import { montarMapa, recorte } from './radar.js';
 import { definirVelocidade, montarReplay } from './replay.js';
@@ -279,7 +281,10 @@ function escolherNoTreino({ treinoCampo: campo, treinoValor: v }) {
   focar(`.escolha [data-treino-campo="${daLista ? 'modo' : campo}"][aria-pressed=true]`);
 }
 // a tela é refeita a cada escolha: as instruções continuam como o jogador deixou. O toggle não sobe até o painel, só desce
-el('painel').addEventListener('toggle', e => { if ('gravar' in e.target.dataset) treinoVisto = { ...treinoVisto, gravar: e.target.open }; }, true);
+el('painel').addEventListener('toggle', e => {
+  if ('gravar' in e.target.dataset) treinoVisto = { ...treinoVisto, gravar: e.target.open };
+  if (e.target.dataset.guarda) guardarAberto(e.target.dataset.guarda, e.target.open);
+}, true);
 async function copiar(b) {
   let texto = 'Copiado';
   try { await navigator.clipboard.writeText(b.dataset.copiar); } catch {
@@ -304,6 +309,15 @@ async function apagarTreino(b) {
   await atualizar();
   await mostrarTreino(aviso);
 }
+async function gravarSozinho(b) {
+  b.disabled = true;
+  let aviso = '';
+  try { await mandar('gravacao_automatica', { valor: !!b.dataset.gravarSozinho }); } catch (erro) { aviso = erro.message; }
+  await atualizar();
+  await mostrarTreino();
+  if (aviso) alert(aviso);
+  focar('[data-gravar-sozinho]');
+}
 async function mostrarTreino(aviso = '') {
   treinoDe = JSON.stringify(estado.treino);
   let erro;
@@ -322,7 +336,7 @@ el('painel').addEventListener('change', async e => {
 
 // dicas do mapa escolhido na tela; sem escolha, o jogado por último
 let mapasDe = '', mapaEscolhido = null;
-let vezMapas = 0, irAosLugares = false;  // quem chega por uma sugestão cai direto nos lugares do mapa
+let vezMapas = 0, destino = '';  // quem chega por uma sugestão cai direto no bloco: '#lugares-do-mapa' ou '#suas-granadas'
 const comigo = new Set();  // colegas marcados para o próximo jogo
 const chaveMapas = () => JSON.stringify([estado.jogador_padrao, estado.partidas.filter(m => m.situacao === 'pronta').map(m => m.id)]);
 async function mostrarMapas() {
@@ -336,9 +350,24 @@ async function mostrarMapas() {
     html = mapas(opcoes, await ler('preparo', { mapa: mapaEscolhido, colegas: [...comigo].join() }), comigo);
   } catch (erro) { mapasDe = ''; html = `<div class="espera">${esc(erro.message)}</div>`; }
   if (minha !== vezTela || pedido !== vezMapas) return;
+  const alvo = destino, aberto = el('painel').querySelector('#suas-granadas')?.open; destino = '';
   el('painel').innerHTML = html;
-  if (irAosLugares) el('painel').querySelector('#lugares-do-mapa')?.scrollIntoView?.({ block: 'start' });
-  irAosLugares = false;
+  const bloco = el('painel').querySelector('#suas-granadas');
+  if (bloco) bloco.open = !!aberto || alvo === '#suas-granadas';
+  if (alvo) el('painel').querySelector(alvo)?.scrollIntoView?.({ block: 'start' });
+  mostrarGranadas(mapaEscolhido, () => minha === vezTela && pedido === vezMapas, alvo === '#suas-granadas');
+}
+/** Preenche "Suas granadas". A consulta ao CS2Util corre à parte: enquanto ela não termina, o bloco pergunta de novo. */
+async function mostrarGranadas(mapa, vale, rolar, tentativas = 12) {
+  const bloco = el('painel').querySelector('#suas-granadas');
+  if (!bloco) return;
+  try {
+    const dados = await ler('granadas', { mapa });
+    if (!vale()) return;
+    bloco.innerHTML = minhasGranadas(dados);
+    if (dados.buscando && tentativas) setTimeout(() => vale() && mostrarGranadas(mapa, vale, false, tentativas - 1), 2500);
+  } catch (erro) { if (vale()) bloco.innerHTML = resumoGranadas('Suas granadas', esc(erro.message)); }
+  if (rolar && vale()) bloco.scrollIntoView?.({ block: 'start' });
 }
 
 const listarTermos = () => escrever('glossario-lista', listaDeTermos(el('glossario-busca').value));
@@ -376,7 +405,7 @@ async function mostrarRaiox() {
   const minha = vezTela, raiz = document.createElement('div');
   if (!el('painel').firstChild) el('painel').innerHTML = '<div class="espera">Cruzando suas partidas... Na primeira vez leva alguns segundos.</div>';
   try {
-    await montarRaiox(raiz, escopo => ler('raiox', { escopo }), abrirNoReplay);
+    await montarRaiox(raiz, escopo => ler('raiox', { escopo }), abrirNoReplay, ids => ler('balanco', { ids }));
     if (minha === vezTela) el('painel').replaceChildren(raiz);
   } catch (erro) { raioxDe = ''; if (minha === vezTela) el('painel').innerHTML = `<div class="espera">${esc(erro.message)}</div>`; }
 }
@@ -443,7 +472,8 @@ function comDetalhes(c, desenhar) {
 }
 let parteAberta = 'geral', ladoAbertura = 0, modoUtil = 'total';  // valem enquanto o app está aberto
 const abaDetalhes = c => comDetalhes(c, extra => detalhes(c, parteAberta, ladoAbertura, extra));
-const abaUtilitarias = c => comDetalhes(c, extra => telas.utilitarias(c, modoUtil, extra));
+const abaUtilitarias = c => comDetalhes(c, extra => (extra?.balanco ? balancoDeGranadas(extra.balanco[c.eu.sid], 'nesta partida') : `<div class="cx"><p>${extra ? 'Não consegui comparar suas granadas nesta partida.' : 'Comparando suas granadas com as dos outros...'}</p></div>`)
+  + recolhido('uma', 'Ver cada smoke e flash no replay', granadasDaPartida(c.p, extra?.granadas?.[c.eu.sid])) + recolhido('tabela', 'Ver a tabela dos 10 jogadores', telas.utilitarias(c, modoUtil, extra)));
 const abaDuelos = c => comDetalhes(c, extra => telas.duelos(c, extra));
 
 async function abaClutches(c) {
@@ -511,8 +541,8 @@ function verSugestao({ dataset: { ver, qual } }) {
   else if (ver === 'evolucao') evo.aba = +qual;
   else if (ver === 'armas') armaVista = qual;
   else if (ver === 'treino') treinoVisto = qual === 'como' ? { gravar: true } : { gravar: treinoVisto.gravar, modo: qual.split('/')[0], exercicio: qual.split('/')[1] };
-  else { mapaEscolhido = qual || mapaEscolhido; irAosLugares = !!qual; }
-  irTela(ver);
+  else { mapaEscolhido = qual || mapaEscolhido; destino = ver === 'granadas' ? '#suas-granadas' : qual ? '#lugares-do-mapa' : ''; }
+  irTela(ver === 'granadas' ? 'mapas' : ver);
 }
 el('agora').onclick = el('perfil').onclick = ev => {
   const b = ev.target.closest('[data-ver]');
@@ -549,6 +579,7 @@ el('painel').onclick = ev => {
   else if (b.dataset.copiar) copiar(b);
   else if (b.dataset.treinoCampo) escolherNoTreino(b.dataset);
   else if (b.dataset.apagarTreino !== undefined) apagarTreino(b);
+  else if (b.dataset.gravarSozinho !== undefined) gravarSozinho(b);
   else if (b.dataset.lado) { ladoAbertura = +b.dataset.lado; mostrar(); focar(`[data-lado="${ladoAbertura}"]`); }
   else if (b.dataset.ladoClutch) { ctx.ladoClutch = +b.dataset.ladoClutch; mostrar(); }
   else if (b.dataset.modoUtil) { modoUtil = b.dataset.modoUtil; mostrar(); focar(`[data-modo-util="${modoUtil}"]`); }
@@ -578,7 +609,10 @@ function verPartida(id) {
   irTela('partida');
   if (ctx && id === escolhida) mostrar(); else abrir(id);
 }
-for (const b of document.querySelectorAll('[data-ir]')) b.onclick = () => { if (estado) irTela(b.dataset.ir); };
+for (const b of document.querySelectorAll('[data-ir]')) b.onclick = () => {
+  if (!estado) return;
+  irTela(b.dataset.ir);
+};
 el('recolher').onclick = () => recolher(!document.body.classList.contains('recolhida'));
 el('jogador').onchange = ev => escolherJogador(ev.target.value).catch(erro => esperar(erro.message));
 

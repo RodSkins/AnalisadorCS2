@@ -63,6 +63,15 @@ POR_MAPA = {
 DO_CHAO = {"de_mirage", "de_inferno", "de_dust2"}
 
 
+def _do_chao(mapa, pos, q):
+    return _colunas(mapa)[q[:2]][q[2]][1] if q else min(POSICOES[mapa], key=lambda i: math.dist(POSICOES[mapa][i], pos))
+
+
+def em(mapa, pos):
+    """O lugar de `pos` quando não se tem o nome que o jogo deu."""
+    return onde(mapa, _do_chao(mapa, pos, _piso(mapa, pos)), pos)
+
+
 def onde(mapa, nome, pos):
     """O lugar de quem estava em `pos` e que o jogo chamou de `nome`. O que o jogador desenhou vale mais que tudo."""
     if not pos or None in pos:
@@ -74,7 +83,7 @@ def onde(mapa, nome, pos):
     if q in _donos.get(mapa, ()):
         return _donos[mapa][q]
     if mapa in DO_CHAO:
-        nome = _colunas(mapa)[q[:2]][q[2]][1] if q else min(POSICOES[mapa], key=lambda i: math.dist(POSICOES[mapa][i], pos))
+        nome = _do_chao(mapa, pos, q)
     if nome not in minhas:
         return nome
     if not q and not minhas[nome]:  # longe do chão, num lugar apagado
