@@ -34,10 +34,10 @@ const como = (nomes, aberto, automatica) => `<details class="mais" data-gravar${
   automatica === null ? aMao(nomes) : `<div class="entre"><h3>Gravação automática: ${automatica ? 'ligada' : 'desligada'}</h3><button class="${automatica ? '' : 'principal'}" data-gravar-sozinho="${automatica ? '' : '1'}">${automatica ? 'Desligar' : 'Ligar'}</button></div>
   ${automatica ? `<ol class="passos-gravar"><li>Abra o 5e_aimhub no CS2.</li><li>Espere aparecer no chat "[Analisador] Gravando o treino", uns 7 segundos depois de entrar no round.</li><li>Treine o quanto quiser e saia do mapa.</li></ol>`
     : '<p>Ligue para o CS2 gravar sozinho cada treino no 5e_aimhub, sem digitar nada. O app cria dois arquivos pequenos na pasta de configurações do jogo; ao desligar, ele os apaga.</p>'}`}
-  <p>${CUIDADO}</p><p class="nota">A leitura começa sozinha depois que você fecha o CS2.${automatica ? ' Deixe o Analisador aberto, ou abra-o entre um treino e outro: sem isso, o treino seguinte grava por cima do anterior.' : ''}</p>
+  <p>${CUIDADO}</p><p class="nota">Treinos com menos de 5 minutos não contam, e a gravação automática deles é apagada. A leitura começa sozinha depois que você fecha o CS2.${automatica ? ' Deixe o Analisador aberto, ou abra-o entre um treino e outro: sem isso, o treino seguinte grava por cima do anterior.' : ''}</p>
   ${automatica === false ? recolhido('gravar-a-mao', 'Gravar pelo console', aMao(nomes)) : ''}</div></details>
   <details class="mais"><summary>Como acompanhar treinos sem gravação</summary><div class="dica">
-  1. Treine um modo por vez no 5e_aimhub e feche o mapa entre um e outro: cada vez que o mapa abre conta como um treino.<br>
+  1. Treine um modo por vez no 5e_aimhub, por 5 minutos ou mais, e feche o mapa entre um e outro: cada vez que o mapa abre conta como um treino.<br>
   2. Deixe o Analisador aberto. Treinos feitos com ele fechado são somados numa linha só.<br>
   3. Depois, marque o modo de cada treino na lista "Seus treinos". Com dois do mesmo modo, a evolução aparece.</div></details>`;
 
@@ -353,9 +353,10 @@ function porModo(sessoes, modos) {
 }
 
 /** `visto`: {arquivo, modo, exercicio, arma} escolhidos nos botões e `gravar`, se as instruções estão abertas; `apagando`: a linha da lista que espera confirmação. */
-export function treino({ total, sessoes = [], gravacoes = [], modos = [], csgo = '' }, { lendo, erros, arquivos = [], automatica = null }, visto = {}, apagando = null, aviso = '') {
+export function treino({ total, sessoes = [], gravacoes = [], modos = [], csgo = '' }, { lendo, erros, arquivos = [], automatica = null, descartados = [] }, visto = {}, apagando = null, aviso = '') {
   if (!csgo) return '<div class="dica">Primeiro defina seu jogador padrão: abra uma partida, escolha seu nome na barra lateral e clique em "Definir como padrão".</div>';
-  const avisos = (lendo ? '<div class="dica">Lendo uma gravação de treino...</div>' : '') + erros.map(([arq, erro]) => `<p class="nota erro">Não consegui ler ${esc(arq)}: ${esc(erro)}</p>`).join('');
+  const avisos = (lendo ? '<div class="dica">Lendo uma gravação de treino...</div>' : '') + erros.map(([arq, erro]) => `<p class="nota erro">Não consegui ler ${esc(arq)}: ${esc(erro)}</p>`).join('')
+    + (descartados.length ? `<div class="dica" role="note"><b>${descartados.length === 1 ? 'Uma gravação curta foi apagada' : `${descartados.length} gravações curtas foram apagadas`}.</b> Menos de 5 minutos não conta como treino: ${descartados.map(d => `${dataHora(d.quando)} (${d.minutos < 1 ? 'menos de 1 min' : tempo(d.minutos)})`).join(', ')}. Se você treinou mais que isso, a gravação parou no meio. ${CUIDADO}</div>` : '');
   const aberto = (gravacoes.find(x => x.arquivo === visto.arquivo) ?? gravacoes.at(-1))?.arquivo;
   const vazio = `<div class="dica">${total ? `Até agora: ${n(total.tiros)} tiros, ${n(total.kills)} kills e ${n(total.acerto, 0, '%')} de acerto em ${total.sessoes} sessões. O mapa só guarda essa soma. Seu próximo treino já aparece separado aqui.`
     : 'Nenhum treino salvo no 5e_aimhub com esta conta.'}</div>`;

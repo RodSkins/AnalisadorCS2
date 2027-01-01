@@ -1,5 +1,5 @@
 """Estado do aplicativo: lista de partidas, fila de análise e busca na Steam."""
-import gzip, json, os, re, shutil, subprocess, sys, threading, time, zlib
+import gzip, json, os, re, shutil, sqlite3, subprocess, sys, threading, time, zlib
 from pathlib import Path
 from motor import DADOS, INSTALADO, RAIZ, gravador, historico, perfil, steam
 
@@ -18,6 +18,7 @@ AUTOMATICAS = 8  # quantas partidas recentes são lidas sem pedir
 # gravações de treino: pelo nome dado na tela Treino ou pelo nome do mapa, que o tv_autorecord usa
 TREINO = re.compile(r"treino|aimhub|aim_?botz", re.I)
 TREINO_AUTO = "treino_auto.dem"  # o CS2 grava sempre com este nome, por cima do anterior
+AUTOMATICO = re.compile(r"treino_\d{4}-\d\d-\d\d_\d\dh\d\d\.dem")  # o nome que ela ganha depois
 # muda quando o código de análise muda, para não reaproveitar cálculo antigo
 VERSAO = format(zlib.crc32(b"".join((RAIZ / "motor" / f"{n}.py").read_bytes() for n in
                                     ("analise", "avancado", "demo", "mapas", "mecanica", "placar", "replay"))), "08x")
@@ -49,7 +50,7 @@ class Tarefas:
         self.fila, self.lendo, self.erros = [], None, {}
         self.pedidas, self.esperando_jogo = set(), False
         self.processo, self.fechando = None, False
-        self.treinos_lidos = 0
+        self.treinos_lidos, self.descartados = 0, []
         try:
             if self.gravacao_automatica():
                 self.gravar_sozinho(True)  # os arquivos podem ser de uma versão anterior do app
@@ -171,7 +172,7 @@ class Tarefas:
             return {"pasta": self.pasta, "pasta_ok": Path(self.pasta).is_dir(), "partidas": partidas,
                     "jogador_padrao": self.jogador(), "steam": dict(self.steam),
                     "treino": {"lendo": sum(self._chave(*x) in treinos for x in self.fila) + (self.lendo in treinos),
-                               "feitos": self.treinos_lidos, "automatica": self.gravacao_automatica(),
+                               "feitos": self.treinos_lidos, "automatica": self.gravacao_automatica(), "descartados": self.descartados,
                                "erros": [[n, self.erros[k]] for k, n in treinos.items() if k in self.erros],
                                "arquivos": [{"id": str(d), "nome": d.stem, "data": i.st_mtime, "tamanho": i.st_size} for d, i in self.treinos()]},
                     "esperando_jogo": self.esperando_jogo, "apagar_dias": self.opcoes.get("apagar_dias", 0),
@@ -254,6 +255,17 @@ class Tarefas:
                 self.apagar(str(demo))
             historico.apagar_treino(jogador, [arquivo] if arquivo else [], sessao)
 
+    def _descartar_curtos(self):
+        """Apaga as gravações automáticas com menos de 5 minutos. As feitas à mão, com nome escolhido, ficam."""
+        jogador = self.jogador()
+        for arquivo, quando, d in historico.treinos("gravacoes", jogador) if jogador else ():
+            if AUTOMATICO.fullmatch(arquivo) and d.get("duracao", float("inf")) < perfil.TREINO_CURTO * 60:
+                try:
+                    self.apagar_treino(arquivo)
+                    self.descartados.append({"quando": quando, "minutos": d["duracao"] / 60})
+                except OSError:
+                    pass  # arquivo em uso: fica para a próxima
+
     def _dispensar(self, nome):
         """Lembra o que foi apagado, para a busca na Steam não baixar de novo."""
         self.opcoes["apagadas"] = sorted({*self.opcoes.get("apagadas", []), nome})
@@ -319,6 +331,10 @@ class Tarefas:
         while True:
             with self.trava:
                 self.lendo = None
+                try:
+                    self._descartar_curtos()
+                except sqlite3.Error:
+                    pass  # banco ocupado: tenta de novo na próxima volta
                 while not self.fila or self._esperar_jogo():
                     self.acordar.wait(15 if self.fila else None)
                 demo, info = self.fila.pop(0)

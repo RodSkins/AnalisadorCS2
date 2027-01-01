@@ -220,6 +220,9 @@ def _medidas(d):
             "arma": max(d["armas"], key=d["armas"].get, default="")}
 
 
+TREINO_CURTO = 5  # minutos: menos que isso é teste ou gravação que parou, e não entra nas contas
+
+
 def treino(sid):
     """{total, sessoes, gravacoes}: as sessões são a diferença entre uma cópia dos totais e a seguinte."""
     linhas, modos, apagadas = historico.treinos("sessoes", sid), historico.modos(sid), historico.sessoes_apagadas(sid)
@@ -235,7 +238,7 @@ def treino(sid):
             continue
         d = {k: b[k] - a[k] for k in ("minutos", "tiros", "kills", "acertos")}
         # totais menores que os anteriores: o treino salvo foi zerado. Menos de 20 tiros não mede nada
-        if min(d.values()) < 0 or d["tiros"] < 20:
+        if min(d.values()) < 0 or d["tiros"] < 20 or d["minutos"] < TREINO_CURTO:
             continue
         d["armas"] = {k: v - a["armas"].get(k, 0) for k, v in b["armas"].items() if v > a["armas"].get(k, 0)}
         sessoes.append({**_medidas(d), "sessao": n1, "modo": ANTIGOS.get(m := modos.get(n1, ""), m), "quando": quando,

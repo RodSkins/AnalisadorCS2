@@ -160,6 +160,27 @@ class Apagar(unittest.TestCase):
         self.assertEqual([g["cortada"] for g in perfil.treino(self.EU)["gravacoes"]], [False, False, True, False, False])
 
 
+    def test_descarta_so_gravacao_automatica_curta(self):
+        nomes = {"treino_2026-12-31_19h39.dem": 1, "treino_2026-12-31_19h50.dem": 299, "treino_2026-12-31_20h00.dem": 300, "treino_05.dem": 60}
+        for i, (nome, durou) in enumerate(nomes.items()):
+            (self.pasta / nome).write_bytes(b"x")
+            os.utime(self.pasta / nome, (100, 100))
+            historico.guardar_treino("gravacoes", self.EU, nome, 1000. + i, {"tiros": 9, "duracao": durou})
+        with patch.object(tarefas.Tarefas, "__init__", lambda s: None), patch.object(tarefas.Tarefas, "jogador", staticmethod(lambda: self.EU)):
+            t = tarefas.Tarefas()
+            t.pasta, t.trava, t.lendo, t.fila, t.avulsa, t.resumos = self.pasta, tarefas.threading.RLock(), None, [], None, {}
+            t.guardadas, t.descartados = lambda: [], []
+            t._descartar_curtos()
+            t._descartar_curtos()  # a segunda vez não acha mais nada
+        self.assertEqual(sorted(f.name for f in self.pasta.glob("*.dem")), ["treino_05.dem", "treino_2026-12-31_20h00.dem"])
+        self.assertEqual([d["quando"] for d in t.descartados], [1000., 1001.])
+        self.assertEqual(self.ver()[1], ["treino_2.dem", "treino_3.dem", "treino_2026-12-31_20h00.dem", "treino_05.dem"])
+
+    def test_sessao_curta_nao_conta(self):
+        historico.guardar_treino("sessoes", self.EU, 4, 400., {"minutos": 64, "tiros": 700, "kills": 350, "acertos": 350, "armas": {"ak47": 700}, "sem_dispersao": False})
+        self.assertEqual([s for s, _ in self.ver()[0]], [1, 2, 3])
+
+
 class Gravador(unittest.TestCase):
     def setUp(self):
         pasta = tempfile.TemporaryDirectory()
