@@ -220,7 +220,7 @@ def _medidas(d):
             "arma": max(d["armas"], key=d["armas"].get, default="")}
 
 
-TREINO_CURTO = 5  # minutos: menos que isso é teste ou gravação que parou, e não entra nas contas
+TREINO_CURTO = 3  # minutos: menos que isso é teste ou gravação que parou, e não entra nas contas
 
 
 def treino(sid):

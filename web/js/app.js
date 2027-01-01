@@ -14,6 +14,7 @@ import { mapas } from './mapas.js';
 import { montarMapa, recorte } from './radar.js';
 import { definirVelocidade, montarReplay } from './replay.js';
 import { carregarNomes, montarNomes } from './config.js';
+import { apontar, skins, SKINS_INICIO } from './skins.js';
 import { partidasEDemos } from './partidas.js';
 import { esquecerNumeros, guardarMedidas, guardarPerfil, ligarTermos, listaDeTermos } from './termos.js';
 
@@ -181,7 +182,7 @@ function recolher(sim) {
   for (const b of document.querySelectorAll('.menu button')) b.title = sim ? b.textContent : '';
 }
 
-/** Muda de tela: 'inicio', 'biblioteca', 'partida', 'evolucao', 'armas', 'treino', 'mapas', 'raiox', 'glossario', 'conta' ou 'config'. Quem chama desenha a partida, se for o caso. */
+/** Muda de tela: 'inicio', 'biblioteca', 'partida', 'evolucao', 'armas', 'treino', 'mapas', 'skins', 'raiox', 'glossario', 'conta' ou 'config'. Quem chama desenha a partida, se for o caso. */
 function irTela(nova) {
   tela = document.body.dataset.tela = nova;
   limparTela();
@@ -198,6 +199,7 @@ function irTela(nova) {
   if (nova === 'evolucao') mostrarEvolucao();
   if (nova === 'treino') { apagandoTreino = null; mostrarTreino(); }
   if (nova === 'armas') mostrarArmas();
+  if (nova === 'skins') mostrarSkins();
   if (nova === 'mapas') mostrarMapas();
   if (nova === 'raiox') mostrarRaiox();
   if (nova === 'glossario') mostrarGlossario();
@@ -399,6 +401,61 @@ function verArma({ dataset: { verArma: arma } }) {
   focar(`.armas-lista [data-ver-arma="${arma}"]`);
 }
 
+// ---- skins: o inventário fica na memória; o servidor só consulta a internet de novo depois de uma hora ou pelo botão
+let dadosDasSkins = { quando: 0, itens: [] }, skinVista = { ...SKINS_INICIO }, buscandoSkins = false, recadoDasSkins;
+const historicoDasSkins = {};
+const desenharSkins = () => { if (tela === 'skins') el('painel').innerHTML = skins(dadosDasSkins, historicoDasSkins, skinVista, buscandoSkins, recadoDasSkins); };
+async function mostrarSkins(agora = false) {
+  if (!buscandoSkins) {
+    buscandoSkins = true;
+    desenharSkins();
+    try { dadosDasSkins = await ler('skins', agora ? { agora: 1 } : {}); }
+    catch (erro) { dadosDasSkins = { quando: 0, itens: [], erro: erro.message }; }
+    buscandoSkins = false;
+  }
+  desenharSkins();
+}
+el('painel').addEventListener('input', async ev => {
+  if (!ev.target.matches('[data-skins-colar]') || !ev.target.value.trim()) return;
+  try {
+    const { itens, faltou } = await mandar('skins_colar', { texto: ev.target.value });
+    recadoDasSkins = { texto: `Pronto: ${qtd(itens, 'item').replace('items', 'itens')}.${faltou ? ' Seu inventário é maior que isso: a Steam mandou só a primeira parte.' : ''}` };
+  } catch (erro) { recadoDasSkins = { texto: erro.message, ruim: true }; return desenharSkins(); }
+  mostrarSkins();
+});
+async function historicoDaSkin() {
+  const { item, mercado } = skinVista, chave = `${mercado}|${item}`;
+  if (!item || Array.isArray(historicoDasSkins[chave])) return;
+  delete historicoDasSkins[chave];
+  desenharSkins();
+  try { historicoDasSkins[chave] = await ler('skin', { item, mercado }); } catch (erro) { historicoDasSkins[chave] = erro.message; }
+  desenharSkins();
+  return true;
+}
+async function verSkin(b) {
+  const { skin, skinCampo: campo, skinValor: valor } = b.dataset;
+  const antes = skinVista.item;
+  if (campo) skinVista = { ...skinVista, [campo]: isNaN(valor) ? valor : +valor, ...(campo === 'tipo' && { item: '', quantas: SKINS_INICIO.quantas }) };
+  else skinVista = { ...skinVista, item: skin === antes ? '' : skin };
+  desenharSkins();
+  const foco = campo ? `[data-skin-campo="${campo}"][data-skin-valor="${valor}"]` : `.skin[data-skin="${CSS.escape(skin || antes)}"]`;
+  focar(foco);
+  if (!campo && skinVista.item) el('painel').querySelector('.skin-aberta')?.scrollIntoView?.({ block: 'nearest' });
+  if (await historicoDaSkin() && tela === 'skins' && document.activeElement === document.body) focar(foco);
+}
+el('painel').addEventListener('pointermove', ev => {
+  const caixa = ev.target.closest?.('.preco');
+  if (!caixa) return;
+  const { left, width } = caixa.getBoundingClientRect();
+  apontar(caixa, 100 * (ev.clientX - left) / width);
+});
+el('painel').addEventListener('keydown', ev => {
+  const passo = { ArrowLeft: -1, ArrowRight: 1 }[ev.key];
+  if (!passo || !ev.target.matches('.preco')) return;
+  ev.preventDefault();
+  apontar(ev.target, 0, passo);
+});
+
 let raioxDe = '';
 async function mostrarRaiox() {
   raioxDe = chaveMapas();
@@ -577,6 +634,8 @@ el('painel').onclick = ev => {
   else if (b.dataset.parte) { parteAberta = b.dataset.parte; mostrar(); focar(`[data-parte="${parteAberta}"]`); }
   else if (b.dataset.verArma) verArma(b);
   else if (b.dataset.copiar) copiar(b);
+  else if (b.dataset.skin !== undefined || b.dataset.skinCampo) verSkin(b);
+  else if (b.dataset.skinsAtualizar !== undefined) mostrarSkins(true);
   else if (b.dataset.treinoCampo) escolherNoTreino(b.dataset);
   else if (b.dataset.apagarTreino !== undefined) apagarTreino(b);
   else if (b.dataset.gravarSozinho !== undefined) gravarSozinho(b);

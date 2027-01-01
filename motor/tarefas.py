@@ -10,7 +10,7 @@ ARQ_RESUMOS = DADOS / "resumos.json"
 ARQ_OPCOES = DADOS / "opcoes.json"
 CACHE = DADOS / "cache"
 # escolhas da tela Configurações: (padrão, valores aceitos)
-PREFERENCIAS = {"tela": ("inicio", ("inicio", "biblioteca", "raiox", "evolucao", "mapas", "armas", "treino")), "maximizada": (True, (True, False)),
+PREFERENCIAS = {"tela": ("inicio", ("inicio", "biblioteca", "raiox", "evolucao", "mapas", "armas", "treino", "skins")), "maximizada": (True, (True, False)),
                 "destaque": ("laranja", ("laranja", "roxo", "rosa", "ciano")), "conjunto": (20, (10, 20, 30)), "velocidade": (1, (.5, 1, 2, 4))}
 GUARDADAS = DADOS / "guardadas"  # análises de demos já apagadas; não podem ser refeitas, então nunca são limpas
 PRAZOS = (0, 30, 60, 90, 180)  # dias até apagar uma demo sozinho; 0 = nunca
@@ -61,6 +61,7 @@ class Tarefas:
             if velha.name != VERSAO:
                 shutil.rmtree(velha, ignore_errors=True)
         threading.Thread(target=self._trabalhar, daemon=True).start()
+        threading.Thread(target=self._vigiar, daemon=True).start()
         self.apagar_antigas()
         self.enfileirar(self.demos()[:AUTOMATICAS])
         if self.opcoes.get("buscar_ao_abrir"):
@@ -121,6 +122,18 @@ class Tarefas:
         if not cfg:
             raise ValueError("Não achei a pasta do CS2. Escolha a pasta replays do jogo na tela Configurações.")
         (gravador.ligar if valor else gravador.desligar)(cfg)
+
+    def _vigiar(self):
+        """Avisa no chat do CS2 quando a gravação automática para no meio do treino."""
+        vigia = gravador.Vigia()
+        while True:
+            time.sleep(4)
+            try:
+                if self.gravacao_automatica():
+                    pasta = Path(self.pasta)
+                    vigia.olhar(gravador.pasta_cfg(pasta), [pasta.parent / TREINO_AUTO, pasta / TREINO_AUTO], time.time())
+            except OSError:
+                pass  # o jogo ou o antivírus está com um dos arquivos: tenta de novo em 4 s
 
     @staticmethod
     def _guardar_automatico(arq):
@@ -256,7 +269,7 @@ class Tarefas:
             historico.apagar_treino(jogador, [arquivo] if arquivo else [], sessao)
 
     def _descartar_curtos(self):
-        """Apaga as gravações automáticas com menos de 5 minutos. As feitas à mão, com nome escolhido, ficam."""
+        """Apaga as gravações automáticas com menos de 3 minutos. As feitas à mão, com nome escolhido, ficam."""
         jogador = self.jogador()
         for arquivo, quando, d in historico.treinos("gravacoes", jogador) if jogador else ():
             if AUTOMATICO.fullmatch(arquivo) and d.get("duracao", float("inf")) < perfil.TREINO_CURTO * 60:

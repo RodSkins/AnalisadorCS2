@@ -161,7 +161,7 @@ class Apagar(unittest.TestCase):
 
 
     def test_descarta_so_gravacao_automatica_curta(self):
-        nomes = {"treino_2026-12-31_19h39.dem": 1, "treino_2026-12-31_19h50.dem": 299, "treino_2026-12-31_20h00.dem": 300, "treino_05.dem": 60}
+        nomes = {"treino_2026-12-31_19h39.dem": 1, "treino_2026-12-31_19h50.dem": 179, "treino_2026-12-31_20h00.dem": 180, "treino_05.dem": 60}
         for i, (nome, durou) in enumerate(nomes.items()):
             (self.pasta / nome).write_bytes(b"x")
             os.utime(self.pasta / nome, (100, 100))
@@ -177,7 +177,7 @@ class Apagar(unittest.TestCase):
         self.assertEqual(self.ver()[1], ["treino_2.dem", "treino_3.dem", "treino_2026-12-31_20h00.dem", "treino_05.dem"])
 
     def test_sessao_curta_nao_conta(self):
-        historico.guardar_treino("sessoes", self.EU, 4, 400., {"minutos": 64, "tiros": 700, "kills": 350, "acertos": 350, "armas": {"ak47": 700}, "sem_dispersao": False})
+        historico.guardar_treino("sessoes", self.EU, 4, 400., {"minutos": 62, "tiros": 700, "kills": 350, "acertos": 350, "armas": {"ak47": 700}, "sem_dispersao": False})
         self.assertEqual([s for s, _ in self.ver()[0]], [1, 2, 3])
 
 
@@ -196,6 +196,28 @@ class Gravador(unittest.TestCase):
         gravador.desligar(cfg)
         self.assertEqual([f for f in cfg.rglob("*") if f.is_file()], [])
         self.assertIsNone(gravador.pasta_cfg(self.csgo / "outra"))
+
+    def test_aviso_quando_a_gravacao_para(self):
+        cfg, arq, outro = self.csgo / "cfg", self.csgo / "treino_auto.dem", self.csgo / "replays/treino_auto.dem"
+        gravador.ligar(cfg)
+        v, aviso = gravador.Vigia(), lambda: (cfg / gravador.AVISO).read_text(encoding="utf-8")
+        olhar = lambda agora: v.olhar(cfg, [arq, outro], agora)
+        self.assertEqual((olhar(0), aviso()), (gravador.PARAR,) * 2)
+        with open(arq, "wb", buffering=0) as jogo:
+            jogo.write(b"x")
+            self.assertEqual((olhar(4), aviso()), (gravador.SEGUIR,) * 2)
+            self.assertEqual(olhar(43), gravador.SEGUIR)
+            jogo.write(b"x")  # cresceu: a conta recomeça
+            self.assertEqual((olhar(47), olhar(86)), (gravador.SEGUIR,) * 2)
+            self.assertEqual((olhar(87), aviso()), (gravador.PAROU,) * 2)
+        self.assertEqual((olhar(91), aviso()), (gravador.PARAR,) * 2)  # saiu do mapa: nada pode ir para o chat de outra partida
+        self.assertTrue(aviso().startswith(gravador.MARCA))
+
+    def test_versao_antiga_com_dois_arquivos_continua_ligada(self):
+        cfg = self.csgo / "cfg"
+        gravador.ligar(cfg)
+        (cfg / gravador.AVISO).unlink(); (cfg / "analisador_vigia.cfg").unlink()
+        self.assertTrue(gravador.ligado(cfg))
 
     def test_nao_mexe_no_arquivo_do_jogador(self):
         cfg = self.csgo / "cfg"

@@ -5,7 +5,7 @@ Para mexer no design pelo navegador: `py -3.13 -m motor.servidor` e abra http://
 import gzip, json, re, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
-from motor import RAIZ, armas, atualizacao, balanco, clutches, conta, csutil, detalhes, dicas, granadas, historico, lugares, mapas, meta, perfil, pontos, raiox, sugestoes
+from motor import RAIZ, armas, atualizacao, balanco, clutches, conta, csutil, detalhes, dicas, granadas, historico, lugares, mapas, meta, perfil, pontos, raiox, skins, sugestoes
 from motor.tarefas import Tarefas
 
 WEB = RAIZ / "web"
@@ -121,6 +121,16 @@ class Pedido(BaseHTTPRequestHandler):
             return self.responder(dicas.preparo(self.tarefas.analises(), args.get("mapa", ""), list(dict.fromkeys(sids))))
         if rota == "duelos":
             return self.responder(dicas.duelos_no_mapa(self.tarefas.analises(), args.get("jogador"), args.get("mapa")))
+        if rota in ("skins", "skin"):
+            jogador = self.tarefas.jogador()
+            if not jogador:
+                raise Recusado(400, "Primeiro defina seu jogador padrão: abra uma partida, escolha seu nome na barra lateral e clique em \"Definir como padrão\".")
+            if rota == "skins":
+                return self.responder(skins.carregar(jogador, agora=args.get("agora") == "1"))
+            try:
+                return self.responder(skins.historico(jogador, args.get("item"), args.get("mercado")))
+            except skins.Falha as erro:
+                raise Recusado(400, str(erro))
         if rota == "lugares":
             return self.responder(lugares.todos())
         if rota == "granadas":
@@ -192,7 +202,7 @@ class Pedido(BaseHTTPRequestHandler):
 
     def mudar(self, rota, args):
         tamanho = int(self.headers.get("Content-Length") or 0)
-        if tamanho > 262144:  # cabe uma região do tamanho do mapa
+        if tamanho > (20_000_000 if rota == "skins_colar" else 262144):  # cabe uma região do tamanho do mapa
             raise Recusado(413, "Pedido grande demais.")
         corpo = json.loads(self.rfile.read(tamanho) or b"{}")
         t = self.tarefas
@@ -257,6 +267,11 @@ class Pedido(BaseHTTPRequestHandler):
                 raiox._partida.cache_clear()
         elif rota == "nomes_padrao":
             lugares.restaurar(str(corpo.get("mapa")))
+        elif rota == "skins_colar" and t.jogador():
+            try:
+                return self.responder(skins.colar(t.jogador(), str(corpo.get("texto", "")).strip()))
+            except skins.Falha as erro:
+                raise Recusado(400, str(erro))
         elif rota == "ler_todas":
             t.enfileirar(t.demos())
         elif rota == "gravacao_automatica" and isinstance(corpo.get("valor"), bool):

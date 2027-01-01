@@ -20,6 +20,8 @@ design/*.html
 Smokes CS/
 # smokes consultadas no CS2Util: ficam só no computador de quem usa
 csutil/
+# inventário e preços consultados
+/skins/
 # telas de outro site, também com nomes de jogadores
 referências/
 
