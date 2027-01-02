@@ -2,6 +2,7 @@
 import { dataHora, esc, media, n, qtd, svg, tempo } from './util.js';
 import { cabecalho, explica, linhaDoTempo, medidor, recolhido, tabela } from './blocos.js';
 import { nomeArma, silhueta } from './armas.js';
+import { seloDe } from './evolucao.js';
 import { rotulo, termo } from './termos.js';
 import { GUIA } from './guia_treino.js';
 
@@ -249,7 +250,7 @@ export function oQueTreinar(s, t, erro = '') {
     const [modo, exercicio, como] = TREINO_DE[x.chave], nome = exercicio === 'Counter-strafe' ? exercicio : modo;
     const partes = recentes.map(g => g.modos?.find(m => m.modo === modo)).map(m => exercicio ? m?.exercicios?.find(e => e.modo === exercicio) : m).filter(Boolean), feito = partes.reduce((q, m) => q + m.minutos, 0);
     const gravou = t?.gravacoes.at(-1)?.modos?.some(m => m.modo === modo);
-    return `<li><div><b>${esc(x.titulo)}</b><p>${esc(x.nome)}: você tem <b>${x.eu}</b>; ${esc(x.quem)} têm <b>${x.deles}</b>. Você ficou atrás em ${x.vezes[0]} das ${x.vezes[2] ? 'últimas ' : ''}${x.vezes[1]} partidas em que deu para medir.</p></div>
+    return `<li><div><b>${esc(x.titulo)}</b> ${seloDe(x.confianca)}<p>${esc(x.nome)}: você tem <b>${x.eu}</b>; ${esc(x.quem)} têm <b>${x.deles}</b>. Você ficou atrás em ${x.vezes[0]} das ${x.vezes[2] ? 'últimas ' : ''}${x.vezes[1]} partidas em que deu para medir.</p></div>
       <div><b>Treine: ${nome}</b><p>${como} ${feito ? `Nos últimos 7 dias, você gravou ${feito < 1 ? 'menos de 1 min' : tempo(feito)} disso.` : 'Você não gravou esse treino nos últimos 7 dias.'}</p></div>
       ${gravou ? botaoTreino('Ver como treinar', exercicio ? `${modo}/${exercicio}` : modo, 'principal') : botaoTreino('Como gravar', 'como', 'principal')}</li>`;
   }).join('')}</ul>`);
@@ -266,7 +267,8 @@ export function treinoNoInicio(t, parado = null) {
   const rotina = todos.length ? cartao('Últimos 7 dias', semana.length ? `<div class="val">${tempo(soma('minutos'))}</div>${dado('Dias com treino', `${dias} de 7`)}${dado('Tiros', n(soma('tiros')))}${dado(termo('kill', 'Kills'), n(soma('kills')))}`
     : `<div class="val">0 min</div><p>Seu último treino foi em ${dataHora(ultimo).slice(0, 5)}.</p>`) : '';
   const bala = i => { const b = g?.balas?.[i]; return b?.[1] >= 20 ? pc(b[2]) : null; }, recuo = g?.modos?.find(m => m.recuo?.corpo)?.recuo;
-  const linhas = g ? [['Acerto da 1ª bala', bala(0)], ['Acerto da 2ª e 3ª', bala(1)], ['Balas seguidas no corpo, a 10 m', recuo && `${recuo.seguidas} de ${n(recuo.balas)}`], [termo('porkill', 'Tiros por kill'), g.por_kill && n(g.por_kill, 1)]].filter(x => x[1]) : [];
+  const linhas = g ? [['Acerto da 1ª bala', bala(0)], ['Acerto da 2ª e 3ª', bala(1)], ['Balas seguidas no corpo, a 10 m', recuo && `${recuo.seguidas} de ${n(recuo.balas)}`], [termo('porkill', 'Tiros por kill'), g.por_kill && n(g.por_kill, 1)],
+    ['Aqueceu?', g.mudanca && (g.mudanca.aqueceu ? 'parece que sim' : g.mudanca.caiu ? 'não, e caiu depois' : 'não deu para notar')]].filter(x => x[1]) : [];
   const gravado = linhas.length ? cartao(`Último treino gravado, ${dataHora(g.quando).slice(0, 5)}`, linhas.map(x => dado(...x)).join('')) : '';
   // só o counter-strafe se compara com a partida: nos outros exercícios você já começa parado
   const strafe = g?.modos?.find(m => m.modo === 'Aquecimento')?.exercicios?.find(e => e.modo === 'Counter-strafe')?.parado ?? null;
@@ -275,6 +277,36 @@ export function treinoNoInicio(t, parado = null) {
     falta >= 10 ? 'Você já sabe parar. Falta fazer isso na partida, antes do primeiro tiro.' : falta <= -10 ? 'Na partida você para mais do que no treino. Capriche no counter-strafe.' : 'O que você treina está aparecendo na partida.'}</p>`);
   const gravar = g ? '' : cartao('Veja mais do seu treino', `<p>Grave um treino no mapa 5e_aimhub para o app medir cada modo. Dá para ligar a gravação automática com um clique.</p>${botaoTreino('Como gravar', 'como')}`);
   return `<div class="entre"><h2>Seu treino</h2>${botaoTreino('Abrir Treino', '')}</div><div data-treinar>${oQueTreinar(null, t)}</div><div class="treino-inicio">${rotina}${gravado}${naPartida}${gravar}</div>`;
+}
+
+const HABITO = 5;  // treinos medidos: antes disso, um tempo de aquecimento seria palpite
+const minutos = m => `${n(m, m % 1 ? 1 : 0)} min`;
+/** Quanto o jogador costuma levar para aquecer, quando os últimos treinos concordam. */
+function costume(gravacoes) {
+  const l = gravacoes.filter(g => g.mudanca).slice(-10).map(g => g.mudanca);
+  if (l.length < HABITO) return `<p class="nota">Um treino só não mostra seu costume. Com ${HABITO} treinos medidos, o app diz quanto tempo você costuma levar para aquecer. Por enquanto, ${l.length === 1 ? 'há 1' : `são ${l.length}`}.</p>`;
+  // de cada treino, o minuto da medida que demorou mais a melhorar, ou da que caiu primeiro
+  const meio = (k, qual) => { const v = l.filter(x => x[k]).map(x => qual(...Object.values(x[k]).map(y => y.minuto))).sort((a, b) => a - b); return v.length >= l.length * .6 ? [v.length, v[Math.floor(v.length / 2)]] : null; };
+  const sobe = meio('aqueceu', Math.max), desce = meio('caiu', Math.min);
+  return `${sobe ? `<p><b>Seu costume:</b> em ${sobe[0]} dos últimos ${l.length} treinos, você melhorou depois do começo, em geral perto dos ${minutos(sobe[1])}. Vale treinar pelo menos esse tempo antes de jogar.</p>` : ''}${
+    desce ? `<p><b>Seu costume:</b> em ${desce[0]} dos últimos ${l.length} treinos, você caiu depois de um tempo, em geral perto dos ${minutos(desce[1])}. Experimente uma pausa antes disso.</p>` : ''}${
+    sobe || desce ? '' : `<p class="nota">Nos últimos ${l.length} treinos, não há um padrão claro de aquecimento nem de queda.</p>`}`;
+}
+
+/** Se o jogador melhorou depois do começo do treino ou caiu no fim. Gravação lida antes de existir essa medida não tem o campo. */
+function seAqueceu(g, gravacoes) {
+  const q = g.mudanca;
+  if (q === undefined) return '';
+  if (!q) return `<h2>Você aqueceu?</h2><div class="dica">Para responder, o app precisa de pelo menos 5 minutos de gravação com tiros do mesmo modo e da mesma arma no começo e depois dele.</div>`;
+  const { aqueceu, caiu, trechos: t } = q;
+  const quadro = ({ acerto: a, tempo: s }, subiu) => `${a ? `<h3>Acerto: ${subiu ? 'subiu' : 'caiu'} perto dos ${minutos(a.minuto)}</h3>${medidor('Antes', a.antes, '')}${medidor('Depois', a.depois, '')}` : ''}${
+    s ? `<h3>Tempo entre as kills: ${subiu ? 'caiu, o que é bom,' : 'aumentou'} perto dos ${minutos(s.minuto)}</h3>${barras([['Antes', s.antes, ''], ['Depois', s.depois, '']], 2, ' s')}` : ''}`;
+  const resposta = aqueceu ? '<p><b>Parece que sim:</b> você melhorou depois do começo.</p>'
+    : `<p><b>Não deu para notar.</b></p><p>${caiu ? 'O começo não foi pior do que o que veio logo depois.' : 'Seu começo foi parecido com o resto do treino. Uma melhora pequena pode passar despercebida.'}</p>`;
+  return `<h2>Você aqueceu?</h2><div class="colunas"><div class="cx">${resposta}${aqueceu ? quadro(aqueceu, true) : ''}
+    ${caiu ? `<p><b>Mais tarde, você caiu.</b> Pode ser cansaço, distração ou algo que você mudou no treino.</p>${quadro(caiu, false)}` : ''}${costume(gravacoes)}
+    ${explica('O app só compara tiros do mesmo modo e da mesma arma, porque trocar de modo muda o acerto sem ser aquecimento. Pelo mesmo motivo, o gráfico desconta a diferença entre os modos. Recoil e Minigames ficam de fora. Os minutos são aproximados, e uma diferença que pode ser acaso não conta. A gravação mostra que o resultado mudou, não o motivo: mudar a distância ou a quantidade de bots no meio do treino também altera os números.')}</div>
+    ${t.length > 2 ? linhaDoTempo('Acerto ao longo do treino (%)', t.map(([m]) => `${m} min`), t.map(x => x[1])) : ''}</div>`;
 }
 
 const TONS = { Aquecimento: '--destaque', Recoil: '--medio', Peek: '--adversario', Cravada: '--bom', Flick: '--ruim' };
@@ -313,7 +345,7 @@ function gravado(gravacoes, visto) {
     ${g.modos?.length ? botoes('modo', [['', 'Treino inteiro'], ...g.modos.map(m => [m.modo, esc(m.modo)])], pe.modo, 'Modo do treino') : ''}
     ${exercicios.length > 1 ? botoes('exercicio', [['', 'Todo o aquecimento'], ...exercicios.map(e => [e.modo, e.modo])], pe.exercicio, 'Exercício do aquecimento', 'menor') : ''}
     ${armas.length ? botoes('arma', [['', 'Todas as armas'], ...armas.map(a => [a.arma, esc(nomeArma(a.arma))])], pe.arma, 'Arma', 'menor') : ''}
-    ${pe.modo ? guia(pe.exercicio || pe.modo, x) : pe.arma ? '' : proximoTreino(g) + modosDoTreino(g)}
+    ${pe.modo ? guia(pe.exercicio || pe.modo, x) : pe.arma ? '' : proximoTreino(g) + seAqueceu(g, gravacoes) + modosDoTreino(g)}
     <h2>${pe.modo ? 'Seus números' : 'Somando tudo'}${pe.modo || pe.arma ? `: ${esc(nome)}` : ''}</h2>${principais(x, antes)}${detalhes(x)}${evolucao(iguais, esc(nome))}`;
 }
 

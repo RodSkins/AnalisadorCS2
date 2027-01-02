@@ -1,7 +1,7 @@
 // Tela inicial: o que corrigir agora, a meta do Premier e a foto da Steam com os números do jogador em volta.
 import { esc, fundoDoMapa, n } from './util.js';
 import { treinoNoInicio } from './treino.js';
-import { botaoDaSugestao, oscilacaoCurta, semSugestao, SETA } from './evolucao.js';
+import { botaoDaSugestao, oscilacaoCurta, seloDe, semSugestao, SETA } from './evolucao.js';
 import { silhueta } from './armas.js';
 import { variacao } from './blocos.js';
 import { comTermos, medida, rotulo, termo } from './termos.js';
@@ -34,10 +34,10 @@ export function agora({ jogador, partidas, premier, pausa }, s, recente, erro = 
   if (!jogador || !partidas) return '';
   const aviso = pausa ? `<div class="fala ruim"><b>Hora de pausar.</b> ${esc(pausa.motivo)}${pausa.quedas.length ? `, com ${esc(pausa.quedas.join('; '))}` : ''}. Descanse antes da próxima.</div>` : '';
   const [x, ...resto] = s?.lista ?? [], [tela, alvo] = x?.ir.split(':') ?? [], mapa = tela === 'mapas' && alvo || recente;
-  const passo = x ? `<h2>${esc(x.titulo)}</h2><p>${comTermos(x.porque)}</p><p><b>Faça assim:</b> ${comTermos(x.fazer[0])}</p>${botaoDaSugestao(x, 'principal')}`
+  const passo = x ? `<h2>${esc(x.titulo)}</h2>${seloDe(x.confianca)}<p>${comTermos(x.porque)}</p><p><b>Faça assim:</b> ${comTermos(x.fazer[0])}</p>${botaoDaSugestao(x, 'principal')}`
     : `<p>${erro ? `Não consegui montar as sugestões: ${esc(erro)}` : s ? semSugestao(s) : 'Juntando suas partidas para sugerir o que treinar...'}</p>`;
   const outras = resto.length ? `<details class="mais"><summary>${resto.length === 1 ? 'Ver a outra sugestão' : `Ver as outras ${resto.length} sugestões`}</summary><div class="sugestoes">${resto.map(o =>
-    `<article class="cx sugestao"><h3>${esc(o.titulo)}</h3><p>${comTermos(o.porque)}</p><ul>${[...o.fazer, ...o.treino].map(t => `<li>${comTermos(t)}</li>`).join('')}</ul>${botaoDaSugestao(o)}</article>`).join('')}</div></details>` : '';
+    `<article class="cx sugestao"><h3>${esc(o.titulo)}</h3>${seloDe(o.confianca)}<p>${comTermos(o.porque)}</p><ul>${[...o.fazer, ...o.treino].map(t => `<li>${comTermos(t)}</li>`).join('')}</ul>${botaoDaSugestao(o)}</article>`).join('')}</div></details>` : '';
   return `${aviso}<div class="agora${premier ? '' : ' so'}"><article class="passo" style="${mapa ? fundoDoMapa(mapa) : ''}"><span class="rot">O que mais vale corrigir agora</span>${passo}</article>${premier ? meta(premier) : ''}</div>${s?.meta ? daSemana(s.meta) : ''}${oscilacaoCurta(s?.oscila)}${outras}`;
 }
 

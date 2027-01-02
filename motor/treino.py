@@ -12,7 +12,7 @@ from motor import avancado
 from motor.demo import gravar
 from motor.mecanica import FRACAO_PRECISA, PAUSA, SEM_BALA, VELOCIDADE, _nome
 
-ARQUIVO = "treino_6.json.gz"  # o número muda quando a leitura passa a medir algo novo, para reler as gravações
+ARQUIVO = "treino_8.json.gz"  # o número muda quando a leitura passa a medir algo novo, para reler as gravações
 VAZIA = "A gravação está vazia: o CS2 criou o arquivo, mas não gravou o treino. Ela pode ser apagada em Configurações."
 CABECALHO, PACOTE, INICIAL, COMPRIMIDO = 1, 7, 8, 64   # tipos de quadro do arquivo
 COMANDOS, LISTA_EVENTOS, EVENTO, SOM, BALA = 76, 205, 207, 208, 452         # mensagens de rede que interessam
@@ -550,7 +550,81 @@ def separar(tiros, danos, mortes, minhas, vel, mira, modo_de, exercicio_de, sobr
     # o acerto do treino inteiro só faz sentido onde há bots
     com_bots = any(n not in SEM_BOTS for n in nomes)
     geral = com_armas((lambda t: modo_de.get(t) not in SEM_BOTS) if com_bots else lambda t: True, modo=False)  # a resposta de um modo não se soma à de outro
-    return {**geral, "minutos": round((ticks[-1] - ticks[0]) / 64 / 60, 1), "modos": por_modo}
+    return {**geral, "minutos": round((ticks[-1] - ticks[0]) / 64 / 60, 1), "modos": por_modo,
+            "mudanca": mudanca(tiros, danos, mortes, modo_de, exercicio_de, sobra)}
+
+
+# ---- o jogador aqueceu? caiu no fim?
+
+CERTEZA_COMECO, CERTEZA_FIM = 2.8, 3.2  # em desvios-padrão; embaralhando treinos reais, o acaso passa disso em menos de 1 a cada 20
+MUDOU = (.05, .08)                      # e a menor diferença que vale contar: 5 pontos de acerto, 8% no tempo entre as kills
+AMOSTRA = 25                            # tiros, ou kills, de cada lado da comparação
+
+
+def comparar(medidas, corte):
+    """(certeza, diferença, média antes, média depois) entre antes e depois do minuto `corte`, ou None com poucos dados.
+    Cada valor só é comparado com os do mesmo grupo (modo, exercício e arma): trocar de modo não é aquecer. `medidas`: [(minuto, grupo, valor)]."""
+    grupos = {}
+    for minuto, grupo, v in medidas:
+        grupos.setdefault(grupo, ([], []))[minuto >= corte].append(v)
+    peso = soma_a = soma_b = variancia = 0
+    quantos = [0, 0]
+    for a, b in grupos.values():
+        if min(len(a), len(b)) < 5:
+            continue
+        p = len(a) * len(b) / (len(a) + len(b))
+        peso += p
+        soma_a += p * statistics.fmean(a)
+        soma_b += p * statistics.fmean(b)
+        variancia += p * statistics.variance(a + b)
+        quantos[0] += len(a)
+        quantos[1] += len(b)
+    if min(quantos) < AMOSTRA:
+        return None
+    return (soma_b - soma_a) / math.sqrt(variancia) if variancia else 0, (soma_b - soma_a) / peso, soma_a / peso, soma_b / peso
+
+
+def virada(acertos, rapidez, cortes, sentido, certeza):
+    """{"acerto" e/ou "tempo": {minuto, antes, depois}}: quando cada medida melhorou (`sentido` 1) ou piorou (-1), ou None.
+    Atirar mais rápido errando mais não é melhorar, nem o contrário."""
+    achados = {}
+    for nome, medidas, outras, diferenca in (("acerto", acertos, rapidez, MUDOU[0]), ("tempo", rapidez, acertos, MUDOU[1])):
+        testes = [(x[0] * sentido, c, x) for c in cortes if (x := comparar(medidas, c)) and x[1] * sentido >= diferenca]
+        if not testes:
+            continue
+        quanta, minuto, (_, _, *lados) = max(testes)
+        outra = comparar(outras, minuto)
+        if quanta < certeza or outra and outra[0] * sentido <= -2:
+            continue
+        achados[nome] = dict(zip(("minuto", "antes", "depois"), (minuto, *([_pct(v, 1) for v in lados] if nome == "acerto" else [round(math.exp(-v), 2) for v in lados]))))
+    return achados or None
+
+
+def mudanca(tiros, danos, mortes, modo_de, exercicio_de, sobra=frozenset()):
+    """{aqueceu, caiu, trechos: [[minuto, acerto]]}: como o jogador mudou dentro do treino. None se ele for curto ou variado demais para comparar."""
+    comeco, ticks = tiros[0][0], [t for t, _ in tiros]
+    minuto = lambda t: (t - comeco) / 64 / 60
+    grupo = {t: (modo_de.get(t), exercicio_de.get(t), a) for t, a in tiros}
+    acertos = [(minuto(t), grupo[t], float(t in danos)) for t in ticks if t not in sobra and grupo[t][0] not in SEM_BOTS]
+    das_kills = [(t, grupo[ticks[max(bisect.bisect_right(ticks, t) - 1, 0)]]) for t, _ in mortes]
+    # o intervalo entre kills seguidas; mais de 10 s é pausa, e no Flick quem dita o ritmo é o mapa
+    rapidez = [(minuto(b), g, -math.log((b - a) / 64)) for (a, g), (b, h) in zip(das_kills, das_kills[1:])
+               if g == h and 0 < b - a < 640 and g[0] not in (*SEM_BOTS, "Flick")]
+    fim = minuto(ticks[-1])
+    if fim < 5 or not any(comparar(acertos, c) for c in (2, 3)):
+        return None
+    caiu = virada(acertos, rapidez, [c for c in range(4, int(fim)) if c >= fim * .3], -1, CERTEZA_FIM)
+    # quem cansou no fim ainda pode ter aquecido no começo
+    ate = min(x["minuto"] for x in caiu.values()) if caiu else fim
+    antes = [[x for x in l if x[0] < ate] for l in (acertos, rapidez)]
+    aqueceu = virada(*antes, [c for c in (1, 1.5, 2, 3, 4, 5, 6, 8, 10) if c <= ate / 2], 1, CERTEZA_COMECO)
+    passo = max(2, math.ceil(fim / 12))
+    media = {g: statistics.fmean(v for _, h, v in acertos if h == g) for g in {g for _, g, _ in acertos}}
+    geral, partes = statistics.fmean(v for *_, v in acertos), {}
+    for m, g, v in acertos:
+        partes.setdefault(int(m // passo), []).append(v - media[g])
+    return {"aqueceu": aqueceu, "caiu": caiu,
+            "trechos": [[i * passo, min(100, max(0, round(100 * (geral + statistics.fmean(l)))))] for i, l in sorted(partes.items()) if len(l) >= AMOSTRA]}
 
 
 def _ritmo(kills, minutos):

@@ -6,7 +6,7 @@ import gzip, json, re, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from motor import RAIZ, armas, atualizacao, balanco, clutches, conta, csutil, detalhes, dicas, granadas, historico, lugares, mapas, meta, perfil, pontos, raiox, skins, sugestoes
-from motor.tarefas import Tarefas
+from motor.tarefas import PRAZOS, Tarefas
 
 WEB = RAIZ / "web"
 # tipos fixos: o registro do Windows às vezes diz que .js é texto e o navegador recusa
@@ -245,7 +245,11 @@ class Pedido(BaseHTTPRequestHandler):
                 raise Recusado(400, str(erro))
         elif rota == "apagar_dias":
             try:
-                t.mudar_prazo(corpo.get("dias"))
+                dias = corpo.get("dias")
+                # apagar não tem volta: a tela confirma antes, sabendo quantas saem na hora
+                if dias in PRAZOS and not corpo.get("certeza") and (agora := t.vencidas(dias)):
+                    return self.responder({"confirmar": len(agora), "tamanho": sum(i.st_size for _, i in agora)})
+                t.mudar_prazo(dias)
             except ValueError as erro:
                 raise Recusado(400, str(erro))
         elif rota in ("preferencia", "nome_lugar", "regiao", "regiao_apagar", "regiao_voltar"):

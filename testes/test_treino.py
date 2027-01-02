@@ -84,6 +84,51 @@ class Modos(unittest.TestCase):
         self.assertIsNone(treino.resposta(kills, [a + 48 for a, _ in kills], {t: (t * 1. % 360, 0.) for t in range(2200)})["mouse"])
         self.assertIsNone(treino.resposta(kills[:9], [148], mira))
 
+    def treinar(self, acerta, espera=lambda m: 60, minutos=12, modo=lambda m: "Aquecimento"):
+        """Um tiro por kill possível: `acerta(minuto, i)` diz se pegou e `espera(minuto)`, os ticks até o próximo."""
+        t, i, tiros, danos, mortes, modos = 0, 0, [], {}, [], {}
+        while t < minutos * 3840:
+            m = t / 3840
+            tiros.append((t, "AK-47"))
+            modos[t] = modo(m)
+            if acerta(m, i):
+                danos[t] = 1
+                mortes.append((t, {}))
+            t, i = t + espera(m) + i % 5, i + 1
+        return treino.mudanca(tiros, danos, mortes, modos, {})
+
+    def test_aqueceu(self):
+        r = self.treinar(lambda m, i: i % 5 < (2 if m < 3 else 4))
+        self.assertEqual(([round(v, -1) if k != "minuto" else v for k, v in r["aqueceu"]["acerto"].items()], r["caiu"]), ([3, 40, 80], None))
+        self.assertLess(r["trechos"][0][1], r["trechos"][-1][1])
+
+    def test_aqueceu_so_na_rapidez(self):
+        r = self.treinar(lambda m, i: i % 5 < 4, lambda m: 90 if m < 3 else 60)
+        self.assertEqual(({k: v["minuto"] for k, v in r["aqueceu"].items()}), {"tempo": 3})
+
+    def test_cada_medida_tem_o_seu_minuto(self):
+        r = self.treinar(lambda m, i: i % 5 < (2 if m < 2 else 4), lambda m: 90 if m < 5 else 50, minutos=16)
+        self.assertEqual({k: v["minuto"] for k, v in r["aqueceu"].items()}, {"acerto": 2, "tempo": 5})
+
+    def test_caiu_no_fim(self):
+        r = self.treinar(lambda m, i: i % 5 < (4 if m < 8 else 2))
+        self.assertEqual((r["aqueceu"], r["caiu"]["acerto"]["minuto"]), (None, 8))
+
+    def test_treino_parelho_nao_aqueceu(self):
+        r = self.treinar(lambda m, i: i % 5 < 4)
+        self.assertEqual((r["aqueceu"], r["caiu"]), (None, None))
+
+    def test_trocar_de_modo_nao_e_aquecer(self):
+        r = self.treinar(lambda m, i: i % 5 < (2 if m < 4 else 4), modo=lambda m: "Peek" if m < 4 else "Aquecimento")
+        self.assertEqual((r["aqueceu"], r["caiu"]), (None, None))
+
+    def test_atirar_mais_rapido_errando_mais_nao_e_aquecer(self):
+        r = self.treinar(lambda m, i: i % 5 < (4 if m < 3 else 2), lambda m: 200 if m < 3 else 40)
+        self.assertIsNone(r["aqueceu"])
+
+    def test_treino_curto_nao_responde(self):
+        self.assertIsNone(self.treinar(lambda m, i: True, minutos=4))
+
     def test_cabe_na_copia_da_nuvem(self):
         parte = lambda q: {"tiros": q, "por_arma": [{"x": "y" * 3000}]}
         d = historico.caber({**parte(90), "modos": [{**parte(q), "exercicios": []} for q in range(10, 80, 10)]})

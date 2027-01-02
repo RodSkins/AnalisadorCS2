@@ -13,7 +13,7 @@ CACHE = DADOS / "cache"
 PREFERENCIAS = {"tela": ("inicio", ("inicio", "biblioteca", "raiox", "evolucao", "mapas", "armas", "treino", "skins")), "maximizada": (True, (True, False)),
                 "destaque": ("laranja", ("laranja", "roxo", "rosa", "ciano")), "conjunto": (20, (10, 20, 30)), "velocidade": (1, (.5, 1, 2, 4))}
 GUARDADAS = DADOS / "guardadas"  # análises de demos já apagadas; não podem ser refeitas, então nunca são limpas
-PRAZOS = (0, 30, 60, 90, 180)  # dias até apagar uma demo sozinho; 0 = nunca
+PRAZOS = (0, -1, 7, 14, 30, 60, 90, 180)  # dias até apagar uma demo sozinho; 0 = nunca, -1 = assim que for analisada
 AUTOMATICAS = 8  # quantas partidas recentes são lidas sem pedir
 # gravações de treino: pelo nome dado na tela Treino ou pelo nome do mapa, que o tv_autorecord usa
 TREINO = re.compile(r"treino|aimhub|aim_?botz", re.I)
@@ -161,7 +161,7 @@ class Tarefas:
         return f"{demo}|{info.st_mtime}|{info.st_size}|2"
 
     def situacao(self, demo, info):
-        if any((self.cache_de(demo, info) / n).exists() for n in ("partida.json.gz", "treino_6.json.gz")):
+        if any((self.cache_de(demo, info) / n).exists() for n in ("partida.json.gz", "treino_8.json.gz")):
             return "pronta"
         chave = self._chave(demo, info)
         return ("lendo" if self.lendo == chave else "fila" if any(self._chave(*x) == chave for x in self.fila)
@@ -221,7 +221,7 @@ class Tarefas:
         achada = self.achar(ident)
         if achada:
             return achada[0].name, historico.jogada_em(achada[0].name, achada[1].st_mtime), self.cache_de(*achada)
-        return next(((g["nome"], g["data"], g["pasta"]) for g in self.guardadas() if g["id"] == ident), None)
+        return next(((g["nome"], g["data"], g["pasta"]) for g in self.guardadas() if ident in (g["id"], str(Path(self.pasta) / g["nome"]))), None)  # a demo pode ter sido apagada com a partida aberta
 
     def apagar(self, ident):
         """Apaga a demo e guarda a análise; de uma partida já guardada, apaga a análise."""
@@ -294,16 +294,18 @@ class Tarefas:
 
     def apagar_antigas(self):
         """Só partidas baixadas da Valve e já analisadas: nada que não dê para ver depois."""
-        dias = self.opcoes.get("apagar_dias", 0)
-        if not dias:
-            return
-        for demo, info in self.demos():  # pela data do arquivo: partida antiga baixada hoje não some hoje
-            if (time.time() - info.st_mtime > dias * 86400 and demo.name.startswith("match730_") and demo != self.avulsa
-                    and (self.cache_de(demo, info) / "partida.json.gz").exists()):
-                try:
-                    self.apagar(str(demo))
-                except OSError:
-                    pass  # aberta no CS2: fica para a próxima vez
+        for demo, _ in self.vencidas(self.opcoes.get("apagar_dias", 0)):
+            try:
+                self.apagar(str(demo))
+            except OSError:
+                pass  # aberta no CS2: fica para a próxima vez
+
+    def vencidas(self, dias):
+        """[(caminho, stat)] das demos que este prazo apaga agora."""
+        # pela data do arquivo: partida antiga baixada hoje não some hoje
+        return [(demo, info) for demo, info in self.demos()
+                if dias and (dias < 0 or time.time() - info.st_mtime > dias * 86400) and demo.name.startswith("match730_") and demo != self.avulsa
+                and (self.cache_de(demo, info) / "partida.json.gz").exists()]
 
     def mudar_pasta(self, texto):
         texto = texto.strip().strip('"')
@@ -364,6 +366,7 @@ class Tarefas:
                 with self.trava:
                     self.resumos[chave] = resumo
                     _gravar(ARQ_RESUMOS, json.dumps(self.resumos))
+                    self.lendo = None  # já terminou: pode ser apagada
                 self.apagar_antigas()
             except Exception as erro:
                 with self.trava:

@@ -1,5 +1,5 @@
 // Liga tudo: barra lateral, escolha da partida e do jogador, abas.
-import { dataHora, el, esc, fundoDoMapa, ler, mandar, nomeMapa, qtd } from './util.js';
+import { dataHora, el, esc, fundoDoMapa, ler, mandar, nomeMapa, qtd, tamanho } from './util.js';
 import * as telas from './telas.js';
 import { dependeDasSugestoes, evolucao } from './evolucao.js';
 import { agora, perfil, tendencia } from './perfil.js';
@@ -171,7 +171,7 @@ function mostrarBiblioteca(resumos = estado.partidas.map(resumo)) {
   el('biblioteca-mapa').value = soMapa;
   el('biblioteca-mapa').parentElement.hidden = filtro === 'treino';
   escrever('biblioteca-lista', partes.lista);
-  if (document.activeElement !== el('apagar-dias')) el('apagar-dias').value = estado.apagar_dias;
+  if (document.activeElement !== el('apagar-dias') && el('apagar-certeza').hidden) el('apagar-dias').value = estado.apagar_dias;
 }
 
 function recolher(sim) {
@@ -215,7 +215,11 @@ async function atualizar() {
     if (tela === 'armas' && chaveMapas() !== armasDe) mostrarArmas();
     if (tela === 'raiox' && chaveMapas() !== raioxDe) mostrarRaiox();
     if (tela === 'treino' && JSON.stringify(estado.treino) !== treinoDe) mostrarTreino();
-    const atual = estado.partidas.find(m => m.id === escolhida);
+    let atual = estado.partidas.find(m => m.id === escolhida);
+    if (!atual && escolhida) {  // a demo foi apagada sozinha, e a análise continua com outro endereço
+      atual = estado.partidas.find(m => m.id === `guardada/${escolhida.split(/[\\/]/).at(-1)}`);
+      if (atual) { escolhida = atual.id; if (ctx) Object.assign(ctx, { id: atual.id, guardada: true }); }
+    }
     if (!atual) {
       ctx = null; escolhida = null;
       if (tela === 'partida') irTela('inicio'); else lateral();
@@ -683,7 +687,18 @@ acao('ao-abrir', 'change', () => mandar('steam_ao_abrir', { valor: el('ao-abrir'
 acao('ler-todas', 'click', () => mandar('ler_todas'), 'steam-aviso');
 acao('pasta', 'change', () => mandar('pasta', { pasta: el('pasta').value }));
 acao('padrao', 'click', async () => { await mandar('jogador', { id: ctx.eu.sid }); esquecerNumeros(); }, 'padrao-aviso');
-acao('apagar-dias', 'change', () => mandar('apagar_dias', { dias: +el('apagar-dias').value }), 'demos-aviso');
+async function mudarPrazo(certeza) {
+  const caixa = el('apagar-certeza'), r = await mandar('apagar_dias', { dias: +el('apagar-dias').value, certeza });
+  caixa.hidden = !r.confirmar;
+  if (r.confirmar) caixa.querySelector('p').textContent = `Com este prazo, ${r.confirmar === 1 ? '1 demo já analisada será apagada' : `${r.confirmar} demos já analisadas serão apagadas`} agora (${tamanho(r.tamanho)}). As análises e o replay 2D continuam.`;
+}
+acao('apagar-dias', 'change', () => mudarPrazo(false), 'demos-aviso');
+el('apagar-certeza').addEventListener('click', async ev => {
+  const b = ev.target.closest('button');
+  if (!b) return;
+  try { if (b.className) await mudarPrazo(true); else { el('apagar-certeza').hidden = true; el('apagar-dias').value = estado.apagar_dias; } el('apagar-dias').focus(); await atualizar(); }
+  catch (erro) { el('demos-aviso').textContent = erro.message; }
+});
 acao('biblioteca-buscar', 'click', () => mandar('steam'), 'biblioteca-aviso');
 acao('biblioteca-ler', 'click', () => mandar('ler_todas'), 'biblioteca-aviso');
 el('biblioteca-mapa').onchange = ev => { soMapa = ev.target.value; apagando = null; mostrarBiblioteca(); };

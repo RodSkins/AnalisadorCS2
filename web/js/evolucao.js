@@ -27,6 +27,14 @@ export const oscilacaoCurta = o => o?.nivel && o.causas.length ? `<div class="fa
   o.causas[0].boas} nas suas melhores partidas e ${o.causas[0].ruins} nas piores.</span> <button data-ver="evolucao" data-qual="${OSCILO}">Ver o motivo</button></div>` : '';
 const minuscula = t => t[0].toLowerCase() + t.slice(1);
 
+const SELOS = { firme: '● Firme', provavel: '◐ Provável', cedo: '○ Ainda cedo para dizer' };
+/** O quanto dá para confiar no que está escrito (motor/confianca.py). */
+export const seloDe = c => c ? `<span class="confianca ${c.nivel}" title="${esc(c.texto)}">${SELOS[c.nivel]}</span>` : '';
+const confiar = c => c ? `<p class="confia">${seloDe(c)} ${esc(c.texto)}</p>` : '';
+const comoSeMede = () => abre('O que querem dizer os selos', `<ul><li>${seloDe({ nivel: 'firme', texto: '' })} é muito difícil ser só sorte. Pode treinar em cima disso.</li><li>${seloDe({ nivel: 'provavel', texto: '' })} não parece sorte, mas ainda falta confirmar em mais partidas.</li><li>${seloDe({ nivel: 'cedo', texto: '' })} pode ser verdade ou só sorte. Não mude muita coisa por causa disso.</li></ul>
+  <p><b>A conta:</b> em cada partida, o app vê quantos dos outros jogadores você superou naquela medida. Depois calcula a chance de um jogador qualquer, sorteado em cada partida, chegar a um resultado tão diferente da média. Abaixo de 5%, o selo é Provável. Como são muitos pontos testados juntos, o Firme passa por mais uma exigência (correção de Benjamini-Hochberg): de cada 10, no máximo 1 deve ser engano.</p>
+  <p>O selo compara você com quem jogou as suas partidas e não diz a causa. Fica sem selo o que está na média e a compra, que é contagem de erros. Quanto mais partidas, mais pontos saem do "Ainda cedo".</p>`);
+
 // ---- 1. O que melhorar (motor/sugestoes.py)
 
 /** O que fazer na partida e no treino, lado a lado: a primeira dica de cada. */
@@ -38,17 +46,17 @@ const maisConselhos = ({ fazer, treino }) => { const l = [...fazer.slice(1), ...
 const repeticao = ([ruins, total, ultimas]) => `<p class="repete"><span aria-hidden="true">${'<i class="sim"></i>'.repeat(ruins)}${'<i></i>'.repeat(total - ruins)}</span>${
   ruins === total ? `Em todas as ${ultimas ? 'últimas ' : ''}${total} partidas` : `Em ${ruins} das ${ultimas ? 'últimas ' : ''}${total} partidas`}</p>`;
 function sugestao(x, i) {
-  return `<article class="cx sugestao ${i ? '' : 'forte'}">${i ? '' : '<span class="rot">Comece por esta</span>'}<h3>${esc(x.titulo)}</h3>${barras(x.barras)}${x.nota ? `<small>${x.nota}</small>` : ''}${x.vezes ? repeticao(x.vezes) : ''}
-    ${conselhos(x)}${botaoDaSugestao(x, i ? '' : 'principal')}${abre('Saber mais', `<p>${comTermos(x.porque)}</p>${maisConselhos(x)}`)}</article>`;
+  return `<article class="cx sugestao ${i ? '' : 'forte'}">${i ? '' : '<span class="rot">Comece por esta</span>'}<h3>${esc(x.titulo)}</h3>${seloDe(x.confianca)}${barras(x.barras)}${x.nota ? `<small>${x.nota}</small>` : ''}${x.vezes ? repeticao(x.vezes) : ''}
+    ${conselhos(x)}${botaoDaSugestao(x, i ? '' : 'principal')}${abre('Saber mais', `${confiar(x.confianca)}<p>${comTermos(x.porque)}</p>${maisConselhos(x)}`)}</article>`;
 }
 function melhorar({ s }) {
   const pausa = s.pausa ? `<div class="fala ruim"><b>Sinal de cansaço na última sessão:</b> ${esc(s.pausa.motivo)}. Uma pausa ajuda mais do que outra partida.</div>` : '';
-  const fortes = s.fortes.length ? `<h2>Onde você já vai bem</h2><div class="etiquetas">${s.fortes.map(t => `<span class="bom">${esc(t)}</span>`).join('')}</div>` : '';
+  const fortes = s.fortes.length ? `<h2>Onde você já vai bem</h2><div class="etiquetas">${s.fortes.map(f => `<span class="bom">${esc(f.texto)} ${seloDe(f.confianca)}</span>`).join('')}</div>` : '';
   const todos = s.pontos.flatMap(g => g.itens), conta = e => todos.filter(x => x.estado === e).length, aMelhorar = conta('ruim');
   const resumo = todos.length ? `<div class="fala resumo-pontos"><span>O app analisou <b>${qtd(todos.length - conta('sem'), 'ponto')}</b> do seu jogo: <b class="ruim">${aMelhorar} a melhorar</b>, <b class="bom">${conta('bom')} ${conta('bom') === 1 ? 'bom' : 'bons'}</b> e o resto na média ou só às vezes abaixo dela. Aqui ficam só os mais urgentes.</span>
     <button data-evo="1">Ver todos os pontos</button></div>` : '';
   return `${pausa}${resumo}${s.lista.length ? `<div class="sugestoes largas">${s.lista.map(sugestao).join('')}</div>` : `<div class="dica">${semSugestao(s)}</div>`}${fortes}
-    ${s.lista.length ? `<p class="nota">Conta das suas últimas ${qtd(s.partidas, 'partida')}. Só aparece aqui o que se repete.${s.partidas < 5 ? ' Com tão poucas partidas, tome como indício.' : ''}</p>` : ''}`;
+    ${s.lista.length ? `<p class="nota">Conta das suas últimas ${qtd(s.partidas, 'partida')}. Só aparece aqui o que se repete.${s.partidas < 5 ? ' Com tão poucas partidas, tome como indício.' : ''}</p>${comoSeMede()}` : ''}`;
 }
 
 // ---- 2. Todos os pontos
@@ -59,11 +67,11 @@ function pontos({ s }) {
   if (!s.pontos.length) return `<div class="dica">${semSugestao(s)}</div>`;
   const noMapa = ([m, lugares]) => `<button data-ver="mapas" data-qual="${esc(m)}" class="com-mapa" style="${fundoDoMapa(m)}"><b>${esc(nomeMapa(m))}</b><small>${lugares === 1 ? '1 lugar' : `${lugares} lugares`} para rever ›</small></button>`;
   // o problema de mapa se explica melhor na tela Mapas: aqui ficam só os mapas
-  const linha = x => x.mapas ? `<details class="ponto-jogo"><summary><span>${esc(x.nome)}</span><b>${esc(x.eu)}</b><em class="${x.estado}">${ESTADOS[x.estado]}</em></summary><div class="dentro">
-      <p>Clique num mapa para ver em quais lugares você perde duelos e como jogar neles.</p><div class="escolha-mapa">${x.mapas.map(noMapa).join('')}</div></div></details>` : `<details class="ponto-jogo"><summary><span>${esc(x.nome)}</span><b>${x.eu || ''}</b><em class="${x.estado}">${ESTADOS[x.estado]}</em></summary><div class="dentro">
+  const linha = x => x.mapas ? `<details class="ponto-jogo"><summary><span>${esc(x.nome)}</span><b>${esc(x.eu)}</b><em class="${x.estado}">${ESTADOS[x.estado]}</em></summary><div class="dentro">${confiar(x.confianca)}
+      <p>Clique num mapa para ver em quais lugares você perde duelos e como jogar neles.</p><div class="escolha-mapa">${x.mapas.map(noMapa).join('')}</div></div></details>` : `<details class="ponto-jogo"><summary><span>${esc(x.nome)}${x.confianca && x.confianca.nivel !== 'cedo' ? ` ${seloDe(x.confianca)}` : ''}</span><b>${x.eu || ''}</b><em class="${x.estado}">${ESTADOS[x.estado]}</em></summary><div class="dentro">${confiar(x.confianca)}
       ${x.barras ? `${barras(x.barras)}${x.nota ? `<small>${x.nota}</small>` : ''}${x.vezes && x.estado === 'ruim' ? repeticao(x.vezes) : ''}` : ''}${x.nota ? '' : `<p>${comTermos(x.porque)}</p>`}
       ${x.fazer ? `${conselhos(x)}${maisConselhos(x)}${botaoDaSugestao(x)}` : ''}</div></details>`;
-  return `<p class="nota">Clique num ponto para ver a comparação e como treinar. "Às vezes ruim" é o que ficou abaixo da referência, mas não se repete na maioria das partidas.</p>
+  return `<p class="nota">Clique num ponto para ver a comparação e como treinar. "Às vezes ruim" é o que ficou abaixo da referência, mas não se repete na maioria das partidas. Os selos Firme e Provável marcam o que não parece sorte.</p>${comoSeMede()}
     <div class="grupos-pontos">${s.pontos.map(g => { const q = g.itens.filter(x => x.estado === 'ruim').length;
     return `<section class="cx"><div class="entre"><h3>${g.nome}</h3>${q ? `<span class="clara">${q} a melhorar</span>` : ''}</div>${g.itens.map(linha).join('')}</section>`; }).join('')}</div>
     <p class="nota">Conta das suas últimas ${qtd(s.partidas, 'partida')}. A referência são jogadores da faixa acima da sua no Premier ou os outros jogadores das suas partidas.</p>`;
