@@ -64,7 +64,7 @@ function resumo(r) {
 
 function degrau(r) {
   const m = r.metas;
-  if (!m) return resumo(r) + fala('', 'A pontuação Premier vem dentro da demo. Ela aparece aqui assim que uma partida Premier for lida.');
+  if (!m) return resumo(r) + fala('', 'A pontuação só existe no Premier. Ela aparece aqui quando houver uma partida Premier entre as escolhidas.');
   const { pontuacao: p } = r, ultima = p.at(-1), mudou = ultima.depois !== null && ultima.antes ? ultima.depois - ultima.antes : null;
   const cartao = `<div class="cx"><div class="entre"><h3>Sua pontuação Premier</h3><span class="rot">${ultima.vitorias} vitórias no Premier</span></div>
     <div class="entre degrau"><span>${premier(m.pontos, true)}${mudou === null ? '' : `<span>${variacao(mudou)} na última</span>`}</span><span>${m.falta === 1 ? 'Falta' : 'Faltam'} <b>${n(m.falta)}</b> ${m.falta === 1 ? 'ponto' : 'pontos'} para a faixa de ${premier(m.base)}</span></div>

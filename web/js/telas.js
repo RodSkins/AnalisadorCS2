@@ -1,5 +1,5 @@
 // As abas da partida. Cada tela recebe o contexto { p, eu, id, historico } e devolve HTML.
-import { esc, lugar, media, metros, n as numero, qtd, relogio } from './util.js';
+import { esc, lugar, media, metros, MODOS, n as numero, qtd, relogio } from './util.js';
 import { imagem, interno } from './armas.js';
 import { barrasDeArmas, capa, confronto, CORES_DO_PLACAR, graficoImpacto, premier, recolhido, tabela, tabelaTime, variacao } from './blocos.js';
 import { comTermos, medida, nota as avaliar, rotulo, termo, valor as comUnidade } from './termos.js';
@@ -33,10 +33,10 @@ function andamento(eu) {
   }).join('')}</div></div>`; }).join('')}</div>`;
 }
 
-export function topo({ p, eu, data }) {
+export function topo({ p, eu, data, modo }) {
   const a = p.pontos[eu.time], b = p.pontos[1 - eu.time];
   const [texto, classe] = a > b ? ['Vitória', 'bom'] : a < b ? ['Derrota', 'ruim'] : ['Empate', 'medio'];
-  return capa(p.mapa, { alto: `<span class="resultado ${classe}">${texto}</span><time>${data} · ${p.inicios.length} rounds</time>`,
+  return capa(p.mapa, { alto: `<span class="resultado ${classe}">${texto}</span><time>${data}${modo ? ` · ${MODOS[modo]}` : ''} · ${p.inicios.length} rounds</time>`,
     titulo: `<div class="placar"><b class="${classe}">${a}</b><span>x</span><b>${b}</b></div>${pontuacao(eu)}`,
     itens: [['Rating', numero(eu.rating, 2), avaliar('rating', eu.rating)], ['Kills', eu.kills], ['Assist.', eu.assist], ['Mortes', eu.mortes], ['ADR', numero(eu.adr), avaliar('adr', eu.adr)], ['KAST', porcento(eu.kast), avaliar('kast', eu.kast)]],
     pe: andamento(eu) });

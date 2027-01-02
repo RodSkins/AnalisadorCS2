@@ -1,7 +1,7 @@
 """Estado do aplicativo: lista de partidas, fila de análise e busca na Steam."""
 import gzip, json, os, re, shutil, sqlite3, subprocess, sys, threading, time, zlib
 from pathlib import Path
-from motor import DADOS, INSTALADO, RAIZ, gravador, historico, perfil, steam
+from motor import DADOS, INSTALADO, RAIZ, gravador, historico, modos, perfil, steam
 
 PASTA_PADRAO = r"C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\replays"
 ARQ_PASTA = DADOS / "pasta_demos.txt"
@@ -11,7 +11,8 @@ ARQ_OPCOES = DADOS / "opcoes.json"
 CACHE = DADOS / "cache"
 # escolhas da tela Configurações: (padrão, valores aceitos)
 PREFERENCIAS = {"tela": ("inicio", ("inicio", "biblioteca", "raiox", "evolucao", "mapas", "armas", "treino", "skins")), "maximizada": (True, (True, False)),
-                "destaque": ("laranja", ("laranja", "roxo", "rosa", "ciano")), "conjunto": (20, (10, 20, 30)), "velocidade": (1, (.5, 1, 2, 4))}
+                "destaque": ("laranja", ("laranja", "roxo", "rosa", "ciano")), "conjunto": (20, (10, 20, 30)), "velocidade": (1, (.5, 1, 2, 4)),
+                "modo": ("todas", ("todas", "premier", "competitivo", "braco"))}
 GUARDADAS = DADOS / "guardadas"  # análises de demos já apagadas; não podem ser refeitas, então nunca são limpas
 PRAZOS = (0, -1, 7, 14, 30, 60, 90, 180)  # dias até apagar uma demo sozinho; 0 = nunca, -1 = assim que for analisada
 AUTOMATICAS = 8  # quantas partidas recentes são lidas sem pedir
@@ -178,9 +179,10 @@ class Tarefas:
             for d, info in self.demos():
                 chave = self._chave(d, info)
                 partidas.append({"id": str(d), "nome": d.stem, "data": historico.jogada_em(d.name, info.st_mtime), "situacao": self.situacao(d, info),
-                                 "resumo": self.resumos.get(chave), "erro": self.erros.get(chave), "tamanho": info.st_size, "guardada": False})
+                                 "resumo": self.resumos.get(chave), "erro": self.erros.get(chave), "tamanho": info.st_size, "guardada": False,
+                                 "modo": modos.da_pasta(self.cache_de(d, info))})
             partidas += [{"id": g["id"], "nome": Path(g["nome"]).stem, "data": g["data"], "situacao": "pronta", "resumo": g["resumo"],
-                          "erro": None, "tamanho": 0, "guardada": True} for g in self.guardadas()]
+                          "erro": None, "tamanho": 0, "guardada": True, "modo": modos.da_pasta(g["pasta"])} for g in self.guardadas()]
             partidas.sort(key=lambda m: (m["id"] != str(self.avulsa), -m["data"]))
             return {"pasta": self.pasta, "pasta_ok": Path(self.pasta).is_dir(), "partidas": partidas,
                     "jogador_padrao": self.jogador(), "steam": dict(self.steam),
@@ -201,8 +203,9 @@ class Tarefas:
         lista += [(g["id"], g["data"], g["pasta"]) for g in self.guardadas()]
         return [x for x in sorted(lista, key=lambda x: -x[1]) if (x[2] / "partida.json.gz").exists()]
 
-    def prontas(self):
-        return [pasta for _, _, pasta in self.analises()]
+    def do_modo(self):
+        """As análises que entram nas contas gerais, pelo modo que o jogador escolheu."""
+        return modos.filtrar(self.analises(), self.preferencias()["modo"])
 
     # ---- espaço em disco: a demo pode ser apagada e a análise dela continua
 

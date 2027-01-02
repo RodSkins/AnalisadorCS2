@@ -104,6 +104,12 @@ class Pedido(BaseHTTPRequestHandler):
             raise Recusado(404, "Esta partida não está mais na lista.")
         return achada
 
+    def demos_do_modo(self):
+        """Nomes das demos do modo escolhido, para filtrar o histórico; None quando valem todas."""
+        if self.tarefas.preferencias()["modo"] == "todas":
+            return None
+        return {re.split(r"[\\/]", a[0])[-1] for a in self.tarefas.do_modo()}
+
     def analise(self, args, nome):
         """Bytes já compactados de um arquivo da análise, ou None se ela ainda não está pronta."""
         try:
@@ -115,10 +121,10 @@ class Pedido(BaseHTTPRequestHandler):
         if rota == "estado":
             return self.responder({**self.tarefas.estado(), "conta": self.server.conta.estado(), "atualizacao": self.server.atualizacao.estado()})
         if rota == "mapas":
-            return self.responder(dicas.mapas_e_colegas(self.tarefas.prontas(), self.tarefas.jogador(), perfil.amigos(self.tarefas.jogador())))
+            return self.responder(dicas.mapas_e_colegas([a[2] for a in self.tarefas.do_modo()], self.tarefas.jogador(), perfil.amigos(self.tarefas.jogador())))
         if rota == "preparo":
             sids = [s for s in (self.tarefas.jogador(), *args.get("colegas", "").split(",")[:4]) if s]
-            return self.responder(dicas.preparo(self.tarefas.analises(), args.get("mapa", ""), list(dict.fromkeys(sids))))
+            return self.responder(dicas.preparo(self.tarefas.do_modo(), args.get("mapa", ""), list(dict.fromkeys(sids))))
         if rota == "duelos":
             return self.responder(dicas.duelos_no_mapa(self.tarefas.analises(), args.get("jogador"), args.get("mapa")))
         if rota in ("skins", "skin"):
@@ -138,7 +144,7 @@ class Pedido(BaseHTTPRequestHandler):
             if mapa not in granadas.guia():
                 raise Recusado(404, "Ainda não há smokes conhecidas deste mapa.")
             csutil.pedir(mapa, pontos._da_partida.cache_clear)
-            return self.responder(granadas.no_mapa(self.tarefas.analises(), self.tarefas.jogador(), mapa))
+            return self.responder(granadas.no_mapa(self.tarefas.do_modo(), self.tarefas.jogador(), mapa))
         if rota in ("posicoes", "chao"):
             mapa = args.get("mapa", "")
             if mapa not in lugares.POSICOES:
@@ -149,24 +155,24 @@ class Pedido(BaseHTTPRequestHandler):
                                    "radar": mapas.radar(mapa), "lugares": lugares.no_mapa(mapa), "apagados": lugares.apagados(mapa)})
         if rota == "perfil":
             analises, jogador = self.tarefas.analises(), self.tarefas.jogador()
-            return self.responder({**perfil.resumo([a[2] for a in analises], jogador), "premier": raiox.atual(analises, jogador),
+            return self.responder({**perfil.resumo([a[2] for a in self.tarefas.do_modo()], jogador), "premier": raiox.atual(analises, jogador),
                                    "pausa": raiox.pausa(analises, jogador)})
         if rota == "raiox":
-            return self.responder(raiox.resumo(self.tarefas.analises(), self.tarefas.jogador(), args.get("escopo", "")))
+            return self.responder(raiox.resumo(self.tarefas.do_modo(), self.tarefas.jogador(), args.get("escopo", "")))
         if rota == "balanco":
             sel = set(args.get("ids", "").split("|"))
             return self.responder(balanco.do_conjunto([a for a in self.tarefas.analises() if a[0] in sel], self.tarefas.jogador()))
         if rota == "clutches":
             if "id" in args:
                 return self.responder(clutches.de_todos(self.partida(args)[2]))
-            return self.responder(clutches.montar(self.tarefas.analises(), args.get("jogador")))
+            return self.responder(clutches.montar(self.tarefas.do_modo(), args.get("jogador")))
         if rota == "armas":
             if "id" in args:
                 return self.responder(armas.de_todos(self.partida(args)[2]))
             jogador = args.get("jogador") or self.tarefas.jogador()
             if not jogador or not jogador.isdecimal():
                 return self.responder({"jogador": None})
-            return self.responder({"jogador": jogador, **armas.montar(self.tarefas.analises(), jogador),
+            return self.responder({"jogador": jogador, **armas.montar(self.tarefas.do_modo(), jogador),
                                    "carreira": (perfil.carreira(jogador) or {}).get("armas", {}), "treino": perfil.tiros_treinados(jogador)})
         if rota == "detalhes":
             pasta = self.partida(args)[2]
@@ -186,11 +192,11 @@ class Pedido(BaseHTTPRequestHandler):
             return self.responder(gzip.compress(json.dumps(certa, ensure_ascii=False).encode("utf-8"), 1), gz=True)
         if rota == "historico" and re.fullmatch(r"\d{1,20}", args.get("jogador", "")):
             historico.completar(self.tarefas.analises(), args["jogador"])
-            return self.responder(historico.listar(args["jogador"]))
+            return self.responder(historico.listar(args["jogador"], self.demos_do_modo()))
         if rota == "sugestoes" and re.fullmatch(r"\d{1,20}", args.get("jogador", "")):
-            analises = self.tarefas.analises()
-            historico.completar(analises, args["jogador"])  # a tendência usa o histórico, e o Início não passa pela Evolução
-            s = sugestoes.montar(analises, args["jogador"], self.tarefas.preferencias()["conjunto"])
+            historico.completar(self.tarefas.analises(), args["jogador"])  # a tendência usa o histórico, e o Início não passa pela Evolução
+            analises = self.tarefas.do_modo()
+            s = sugestoes.montar(analises, args["jogador"], self.tarefas.preferencias()["conjunto"], self.demos_do_modo())
             if args["jogador"] == self.tarefas.jogador():
                 s["meta"] = meta.acompanhar(analises, args["jogador"], s["medivel"])
             return self.responder(s)

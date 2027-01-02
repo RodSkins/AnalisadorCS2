@@ -47,6 +47,8 @@ function reduzir(m) {
 // nomes dos lugares em português; por mapa ('' vale para todos); preenchido ao abrir (a lista é a de motor/lugares.py)
 export const LUGARES = {};
 export const lugar = (nome, mapa) => LUGARES[mapa]?.[nome] || LUGARES['']?.[nome] || nome.replace(/([a-z])(?=[A-Z])/g, '$1 ');
+/** Modo de jogo (motor/modos.py). */
+export const MODOS = { premier: 'Premier', competitivo: 'Competitivo', braco: 'Braço Direito' };
 export const tamanho = bytes => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1).replace('.', ',')} GB` : `${Math.round(bytes / 1e6)} MB`;
 export const metros = (a, b) => a[0] === null || b[0] === null ? null : Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * .0254;
 const dois = n => String(n).padStart(2, '0');

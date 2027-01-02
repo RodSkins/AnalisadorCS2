@@ -175,9 +175,9 @@ def _das_compras(minhas):
                "fazer": ["Olhe o dinheiro do time antes de comprar e siga a decisão da maioria."], "ir": "raiox:2"}
 
 
-def _tendencia(sid):
+def _tendencia(sid, demos=None):
     """Média das últimas partidas contra a das anteriores, incluindo as que só existem no histórico."""
-    lista = historico.listar(sid)
+    lista = historico.listar(sid, demos)
     if len(lista) < 2 * RECENTES:
         return []
     saida = []
@@ -233,11 +233,11 @@ def _pontos(candidatas, minhas):
     return grupos
 
 
-def montar(analises, sid, conjunto=CONJUNTO):
-    """{lista, treinar, fortes, medivel, tendencia, partidas, treino, pausa, oscila, pontos} para a tela Evolução."""
+def montar(analises, sid, conjunto=CONJUNTO, demos=None):
+    """`demos`: as que entram na tendência; None para todas. Devolve {lista, treinar, fortes, medivel, tendencia, partidas, treino, pausa, oscila, pontos} para a tela Evolução."""
     minhas = raiox._minhas(analises, sid)[-conjunto:]
     if not minhas:
-        return {"lista": [], "treinar": [], "fortes": [], "medivel": None, "tendencia": _tendencia(sid), "partidas": 0, "treino": None, "pausa": None, "oscila": None, "pontos": []}
+        return {"lista": [], "treinar": [], "fortes": [], "medivel": None, "tendencia": _tendencia(sid, demos), "partidas": 0, "treino": None, "pausa": None, "oscila": None, "pontos": []}
     r = raiox.resumo(analises, sid)
     candidatas, fortes = [], []
     for k, peso, meu, deles, quem, vezes in _das_medidas(r, minhas, analises, sid):
@@ -286,6 +286,6 @@ def montar(analises, sid, conjunto=CONJUNTO):
             "treinar": _treinar(candidatas),
             "medivel": medivel and {"chave": medivel["mede"][0], "antes": medivel["mede"][1], "alvo": medivel["mede"][2],
                                     "folga": MINIMO * abs(medivel["mede"][2] - medivel["mede"][1]) / medivel["peso"]},
-            "fortes": [{"texto": t, "confianca": achadas[k]["confianca"]} for k, t in fortes], "tendencia": _tendencia(sid), "partidas": len(minhas),
+            "fortes": [{"texto": t, "confianca": achadas[k]["confianca"]} for k, t in fortes], "tendencia": _tendencia(sid, demos), "partidas": len(minhas),
             "treino": None if ultimo is None else max(0, int((time.time() - ultimo) // 86400)), "pausa": r["cansaco"]["alerta"],
             "oscila": consistencia.montar(analises, sid, minhas, [x["quando"] for x in treinos["sessoes"] + treinos["gravacoes"]])}

@@ -42,6 +42,7 @@
   </div>
 </aside>
 <main id="principal">
+  <div id="por-modo" class="por-modo" role="group" aria-label="Partidas que entram nos números" hidden></div>
   <section id="inicio">
     <header class="cab"><div><h1>Início</h1><p id="inicio-resumo"></p></div>
       <div class="botoes"><button id="ler-todas" hidden></button><button id="buscar" class="principal">Buscar na Steam</button></div></header>
@@ -55,7 +56,7 @@
     <header class="cab"><div><h1>Partidas e demos</h1><p id="biblioteca-resumo"></p></div>
       <div class="botoes"><button id="biblioteca-ler" hidden></button><button id="biblioteca-procurar">Abrir demo do computador</button><button id="biblioteca-buscar" class="principal">Buscar na Steam</button></div></header>
     <div id="biblioteca-aviso" class="aviso-steam" role="status"></div>
-    <div class="filtros"><div id="biblioteca-filtros" class="botoes" role="group" aria-label="Mostrar"></div><label>Mapa <select id="biblioteca-mapa"></select></label></div>
+    <div class="filtros"><div id="biblioteca-filtros" class="botoes" role="group" aria-label="Mostrar"></div><label>Modo <select id="biblioteca-modo"></select></label><label>Mapa <select id="biblioteca-mapa"></select></label></div>
     <p id="demos-aviso" class="nota erro" role="status"></p>
     <div id="biblioteca-lista"></div>
     <div class="cx disco"><h3>Espaço no disco</h3>

@@ -463,7 +463,7 @@ main:has(> .replay) .capa :is(h1, .placar) { font-size: 20px; white-space: nowra
 
 /* ---- Partidas e demos */
 #biblioteca { container: biblioteca / inline-size; }
-#biblioteca .filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } #biblioteca .filtros label { margin-left: auto; color: var(--texto-2); } #biblioteca .filtros select { margin-left: 6px; }
+#biblioteca .filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } #biblioteca .filtros .botoes { margin-right: auto; } #biblioteca .filtros label { color: var(--texto-2); } #biblioteca .filtros select { margin-left: 6px; }
 #biblioteca .chip { border-radius: 99px; padding: 0 16px; } #biblioteca .chip b { margin-left: 4px; font: 600 16px var(--num); } #biblioteca .chip[aria-pressed=true] { border-color: var(--destaque); background: var(--destaque-fundo); }
 #biblioteca h2 { margin: 22px 0 8px; font: 600 16px var(--fonte); color: var(--texto-2); } #biblioteca ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .jogo { display: grid; grid-template-columns: 128px minmax(130px, 1.1fr) 118px minmax(120px, 1fr) minmax(150px, 1.1fr) auto; align-items: center; gap: 0 18px; min-height: 84px; padding-right: 14px; overflow: hidden; border-radius: var(--raio); background: var(--painel); }
@@ -574,3 +574,7 @@ textarea { width: 100%; box-sizing: border-box; padding: 8px 12px; border: 1px s
 .confianca { display: inline-block; align-self: flex-start; color: var(--texto-2); font: 600 13px/1.6 var(--fonte); white-space: nowrap; } .confianca.firme { color: var(--texto-forte); }
 .passo > .confianca { margin-bottom: 8px; } .sugestao > .confianca { margin: 2px 0 6px; } .ponto-jogo > summary .confianca { margin-left: 8px; font-weight: 600; } .ponto-jogo .confia { margin: 4px 0 10px; color: var(--texto-2); }
 #apagar-certeza:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0; } #apagar-certeza p { flex: 1 1 260px; margin: 0; }
+
+/* ---- escolha do modo de jogo */
+.por-modo:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 16px; color: var(--texto-2); font-size: 14px; }
+.por-modo button { min-height: 36px; padding: 2px 14px; border-radius: 99px; } .por-modo button b { margin-left: 4px; font: 600 15px var(--num); } .por-modo button[aria-pressed=true] { border-color: var(--destaque); background: var(--destaque-fundo); }

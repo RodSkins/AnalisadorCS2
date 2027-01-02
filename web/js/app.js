@@ -1,5 +1,5 @@
 // Liga tudo: barra lateral, escolha da partida e do jogador, abas.
-import { dataHora, el, esc, fundoDoMapa, ler, mandar, nomeMapa, qtd, tamanho } from './util.js';
+import { dataHora, el, esc, fundoDoMapa, ler, mandar, MODOS, nomeMapa, qtd, tamanho } from './util.js';
 import * as telas from './telas.js';
 import { dependeDasSugestoes, evolucao } from './evolucao.js';
 import { agora, perfil, tendencia } from './perfil.js';
@@ -37,7 +37,7 @@ let vezTela = 0;        // o mesmo para o que é carregado dentro de uma aba
 
 const RESULTADO = { venceu: 'Vitória', perdeu: 'Derrota', empatou: 'Empate' };
 function resumo(m) {
-  const r = m.resumo, x = { classe: '', titulo: m.nome, placar: '', numeros: '', data: dataHora(m.data), fundo: '',
+  const r = m.resumo, x = { classe: '', titulo: m.nome, placar: '', numeros: '', data: `${dataHora(m.data)}${m.modo ? ` · ${MODOS[m.modo]}` : ''}`, fundo: '',
     extra: { lendo: 'lendo a demo...', fila: estado.esperando_jogo ? 'espera o CS2 fechar' : 'na fila', erro: 'não consegui ler' }[m.situacao] || '' };
   if (!r || r.erro) return x;
   const [time, k, a, d] = r.jogadores[estado.jogador_padrao] || [], pontos = time ? [...r.pontos].reverse() : r.pontos;
@@ -92,6 +92,7 @@ function lateral() {
       ` ${Math.round(100 * steam.progresso)}%<div class="trilho"><i style="width:${100 * steam.progresso}%"></i></div>`);
   }
   mostrarPreferencias();
+  porModo();
   if (document.activeElement !== el('pasta')) el('pasta').value = estado.pasta;
   el('pasta-aviso').textContent = estado.pasta_ok ? '' : 'Pasta não encontrada.';
   for (const b of document.querySelectorAll('.lateral [data-ir]')) b.setAttribute('aria-current', b.dataset.ir === tela);
@@ -100,7 +101,7 @@ function lateral() {
     el(id).hidden = !novas;
     el(id).textContent = novas === 1 ? 'Ler a partida restante' : `Ler as ${novas} partidas restantes`;
   }
-  const chave = `${estado.jogador_padrao}|${estado.treino.feitos}|${partidas.filter(m => m.situacao === 'pronta').map(m => m.id).join('|')}`;
+  const chave = `${estado.jogador_padrao}|${estado.preferencias.modo}|${estado.treino.feitos}|${partidas.filter(m => m.situacao === 'pronta').map(m => m.id).join('|')}`;
   if (tela === 'inicio' && chave !== perfilDe) { perfilDe = chave; mostrarPerfil(); }
   const itens = partidas.map(resumo), vazia = `<p class="nota">${estado.pasta_ok
     ? 'Nenhuma demo nesta pasta. Busque suas partidas na Steam ou escolha outra pasta em Configurações.'
@@ -126,6 +127,28 @@ function lateral() {
     el('padrao-aviso').textContent = 'Este é o seu jogador padrão.';
   }
 }
+
+// ---- modo de jogo: uma escolha só, que vale para todas as telas que juntam partidas
+
+const SOMAM = ['inicio', 'raiox', 'evolucao', 'mapas', 'armas'];
+function porModo() {
+  const lidas = estado.partidas.filter(m => m.situacao === 'pronta'), atual = estado.preferencias.modo, quantas = k => lidas.filter(m => m.modo === k).length, sem = lidas.filter(m => !m.modo).length;
+  el('por-modo').hidden = !SOMAM.includes(tela) || !lidas.length;
+  const opcoes = [['todas', 'Todas', lidas.length], ...Object.entries(MODOS).map(([k, nome]) => [k, nome, quantas(k)]).filter(([k, , n]) => k !== 'braco' || n || k === atual)];
+  escrever('por-modo', `<span>Contar partidas:</span>${opcoes.map(([k, nome, n]) => `<button data-modo="${k}" aria-pressed="${k === atual}"${n || k === atual ? '' : ' disabled title="Nenhuma partida deste modo foi lida ainda"'}>${nome} <b>${n}</b></button>`).join('')}${
+    atual !== 'todas' && sem ? `<small>${sem === 1 ? '1 partida antiga não diz' : `${sem} partidas antigas não dizem`} o modo e só ${sem === 1 ? 'entra' : 'entram'} em Todas.</small>` : ''}`);
+}
+el('por-modo').addEventListener('click', async ev => {
+  const modo = ev.target.closest('[data-modo]')?.dataset.modo;
+  if (!modo || modo === estado.preferencias.modo) return;
+  try {
+    await mandar('preferencia', { chave: 'modo', valor: modo });
+    sugeridas = { de: '', dados: null }; esquecerNumeros();
+    await atualizar();
+    if (tela === 'evolucao') mostrarEvolucao();
+    el('por-modo').querySelector(`[data-modo="${modo}"]`)?.focus();
+  } catch (erro) { console.error(erro); }
+});
 
 // ---- conta e atualização
 
@@ -158,18 +181,20 @@ function contaEVersao() {
 // ---- Partidas e demos
 
 let apagando = null;  // id que espera a confirmação
-let filtro = 'todas', soMapa = '';
+let filtro = 'todas', soMapa = '', soModo = '';
 function mostrarBiblioteca(resumos = estado.partidas.map(resumo)) {
   if (tela !== 'biblioteca') return;
   const itens = [...estado.partidas.map((m, i) => ({ ...resumos[i], ...m })),
     ...estado.treino.arquivos.map(m => ({ classe: '', titulo: 'Treino', placar: '', numeros: '', fundo: '', extra: '', situacao: 'pronta', treino: true, ...m }))];
   if (!itens.some(m => m.titulo === soMapa)) soMapa = '';
-  const partes = partidasEDemos(itens, { filtro, mapa: soMapa, apagando, pastaOk: estado.pasta_ok });
+  const partes = partidasEDemos(itens, { filtro, mapa: soMapa, modo: soModo, apagando, pastaOk: estado.pasta_ok });
   escrever('biblioteca-resumo', partes.resumo);
   escrever('biblioteca-filtros', partes.chips);
   escrever('biblioteca-mapa', partes.mapas);
   el('biblioteca-mapa').value = soMapa;
-  el('biblioteca-mapa').parentElement.hidden = filtro === 'treino';
+  escrever('biblioteca-modo', partes.modos);
+  el('biblioteca-modo').value = soModo;
+  el('biblioteca-mapa').parentElement.hidden = el('biblioteca-modo').parentElement.hidden = filtro === 'treino';
   escrever('biblioteca-lista', partes.lista);
   if (document.activeElement !== el('apagar-dias') && el('apagar-certeza').hidden) el('apagar-dias').value = estado.apagar_dias;
 }
@@ -253,7 +278,7 @@ async function abrir(id, { round = 0, comecar = 0 } = {}) {
     if (p.aguarde) { setTimeout(atualizar, 300); return; }
     if (!p.jogadores.length) throw new Error('nenhum jogador encontrado');
     p.jogadores.sort((a, b) => a.nome.localeCompare(b.nome));
-    ctx = { id, guardada: m.guardada, arquivo: id.split(/[\\/]/).at(-1), data: dataHora(m.data), p, round, comecar, rival: null, historico: [] };
+    ctx = { id, guardada: m.guardada, modo: m.modo, arquivo: id.split(/[\\/]/).at(-1), data: dataHora(m.data), p, round, comecar, rival: null, historico: [] };
     el('jogador').innerHTML = p.jogadores.map(x => `<option value="${x.sid}">${esc(x.nome)}</option>`).join('');
     const eu = p.jogadores.find(x => x.sid === estado.jogador_padrao) || p.jogadores[0];
     el('jogador').value = eu.sid;
@@ -344,7 +369,7 @@ el('painel').addEventListener('change', async e => {
 let mapasDe = '', mapaEscolhido = null;
 let vezMapas = 0, destino = '';  // quem chega por uma sugestão cai direto no bloco: '#lugares-do-mapa' ou '#suas-granadas'
 const comigo = new Set();  // colegas marcados para o próximo jogo
-const chaveMapas = () => JSON.stringify([estado.jogador_padrao, estado.partidas.filter(m => m.situacao === 'pronta').map(m => m.id)]);
+const chaveMapas = () => JSON.stringify([estado.jogador_padrao, estado.preferencias.modo, estado.partidas.filter(m => m.situacao === 'pronta').map(m => m.id)]);
 async function mostrarMapas() {
   mapasDe = chaveMapas();
   const minha = vezTela, pedido = ++vezMapas;
@@ -701,6 +726,7 @@ el('apagar-certeza').addEventListener('click', async ev => {
 });
 acao('biblioteca-buscar', 'click', () => mandar('steam'), 'biblioteca-aviso');
 acao('biblioteca-ler', 'click', () => mandar('ler_todas'), 'biblioteca-aviso');
+el('biblioteca-modo').onchange = ev => { soModo = ev.target.value; apagando = null; mostrarBiblioteca(); };
 el('biblioteca-mapa').onchange = ev => { soMapa = ev.target.value; apagando = null; mostrarBiblioteca(); };
 const focarNaLista = seletor => el('biblioteca').querySelector(seletor)?.focus();
 const desistir = () => { const id = apagando; apagando = null; mostrarBiblioteca(); focarNaLista(`[data-apagar="${CSS.escape(id)}"]`); };
@@ -710,7 +736,7 @@ el('biblioteca').addEventListener('click', async ev => {
   if (!b) return;
   const mudarFiltro = novo => { filtro = novo; apagando = null; mostrarBiblioteca(); focarNaLista(`[data-filtro="${filtro}"]`); };
   if (d.filtro) mudarFiltro(d.filtro);
-  else if ('limpar' in d) { soMapa = ''; mudarFiltro('todas'); }
+  else if ('limpar' in d) { soMapa = soModo = ''; mudarFiltro('todas'); }
   else if ('verTreino' in d) irTela('treino');
   else if (d.abrirPartida) verPartida(d.abrirPartida);
   else if (d.abrirReplay) abrirNoReplay(d.abrirReplay, 0, 0);

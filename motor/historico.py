@@ -83,15 +83,15 @@ def completar(analises, jogador):
             _sem_ele.add((nome, jogador))
 
 
-def listar(jogador):
-    """Todas as partidas guardadas do jogador, da mais antiga para a mais nova."""
+def listar(jogador, demos=None):
+    """As partidas guardadas do jogador, da mais antiga para a mais nova; com `demos`, só as que têm esses nomes."""
     if not BANCO.exists():
         return []
     with closing(sqlite3.connect(BANCO, timeout=10)) as db, db:
         _partidas(db)  # o banco pode ter nascido por um treino, sem partida nenhuma
         db.row_factory = sqlite3.Row
         return [dict(l) for l in db.execute(f"select {','.join(COLUNAS)} from partidas where jogador=? order by data",
-                                            (jogador,))]
+                                            (jogador,)) if demos is None or l["demo"] in demos]
 
 
 # ---- treino: totais salvos pelo 5e_aimhub a cada sessão e medidas das gravações
